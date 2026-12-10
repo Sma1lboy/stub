@@ -17,5 +17,8 @@ sign --preserve-metadata=entitlements $S/Versions/B/XPCServices/Downloader.xpc
 sign $S/Versions/B/Autoupdate $S/Versions/B/Updater.app $S
 sign --preserve-metadata=entitlements dist/Stub.app
 codesign --verify --deep --strict dist/Stub.app
+if codesign -d --entitlements - dist/Stub.app 2>/dev/null | grep -q get-task-allow; then
+  echo "dist/Stub.app has get-task-allow; notarization will reject it" >&2; exit 1
+fi
 ditto -c -k --keepParent dist/Stub.app dist/Stub.zip
 echo "dist/Stub.app ready"
