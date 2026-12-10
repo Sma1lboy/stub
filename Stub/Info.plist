@@ -9,6 +9,6 @@
 	<key>SUEnableInstallerLauncherService</key>
 	<true/>
 	<key>StubFeedbackURL</key>
-	<string>https://stub-feedback.sma1lboy.workers.dev/feedback</string>
+	<string>https://stub-feedback.sma1lboy.me/feedback</string>
 </dict>
 </plist>
