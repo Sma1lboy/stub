@@ -1,6 +1,12 @@
 Stub	Stub	Stub
-receipt.title	今 日 小 票	TODAY'S RECEIPT
-receipt.motto	~ 一 次 一 天 ~	~ ONE DAY AT A TIME. ~
+receipt.day	当 日 小 票	DAY RECEIPT
+receipt.inbox	收 集 箱	INBOX
+receipt.upcoming	接 下 来	UPCOMING
+receipt.list	清 单	LIST
+receipt.logbook	已 完 成	LOGBOOK
+receipt.search	搜 索	SEARCH
+receipt.motto	~ 一 件 一 件 来 ~	~ ONE THING AT A TIME. ~
+header.open %lld	%lld 件未完成	%lld OPEN
 total.title	合计	TOTAL
 total.done %lld %lld	已完成 %1$lld/%2$lld	%1$lld/%2$lld DONE
 total.tasks	任务总数	TOTAL TASKS
@@ -10,42 +16,87 @@ total.completion	完成率	COMPLETION
 part.morning	早上	MORNING
 part.afternoon	下午	AFTERNOON
 part.evening	晚上	EVENING
-hint.empty	以时间开头自动归类,如「09:30 晨跑」	Start with a time to auto-file it, e.g. "09:30 Run"
+repeat.daily	每天	Daily
+repeat.weekdays	工作日	Weekdays
+repeat.weekly	每周	Weekly
+repeat.monthly	每月	Monthly
+day.today	今天	Today
+day.tomorrow	明天	Tomorrow
+day.yesterday	昨天	Yesterday
+block.overdue	逾期	OVERDUE
+block.undated	未定日期	NO DATE
+block.results	结果	RESULTS
+scope.inbox	收集箱	Inbox
+scope.today	今天	Today
+scope.upcoming	接下来	Upcoming
+scope.logbook	已完成	Logbook
+scope.search	搜索	Search
+empty.search	没有找到匹配的任务	No matching tasks
+empty.view	这里还没有东西	Nothing here yet
+hint.empty	可以直接写日期和时间：「明天 9:30 开会」「周五 交报告 #工作」「每天 8点 吃维生素」	You can type dates and times: "tomorrow 9:30 meeting", "fri report #Work", "daily 8am vitamins"
 tear.action	撕下	Tear off
-tear.help	这一段都做完了,点击或往下拖就能撕掉	All done here — click or drag down to tear it off
+tear.help	按住剪刀，沿虚线拖到头，就能剪下这一段；没做完的会一起算完成	Hold the scissors and drag them along the line to cut this section off — anything left open counts as done
 torn.stub %@ %lld	%1$@ · 已撕下 %2$lld 项	%1$@ · %2$lld torn off
 torn.restore	粘回去	Tape back
 torn.restore.help	把撕下的这段接回小票	Put this section back on the receipt
 stamp.done	全部完成	ALL DONE
+overdue.all	全部放到今天	Move all to today
 row.done	标记完成	Mark as done
 row.undone	标记未完成	Mark as not done
 row.delete	删除	Delete
 row.edit	编辑	Edit
-row.move	移到	Move to
+row.detail	详情…	Details…
+row.move	时段	Time of day
+row.date	日期	Date
+row.date.nextweek	下周一	Next Monday
+row.date.pick	选择日期…	Choose date…
+row.date.none	不定日期	No date
+row.postpone	推迟一天	Postpone a day
+row.list	清单	List
+row.list.none	无清单	No list
 row.state.done	已完成	Done
 row.state.open	未完成	Not done
 add.prompt	写一条…	Add a line…
-add.label %@	在%@添加任务	Add a task to %@
+add.landed %@	已加到「%@」	Added to %@
+detail.title	标题	Title
+detail.date	日期	Date
+detail.time	时间	Time
+detail.repeat	重复	Repeat
+detail.repeat.none	不重复	Never
+detail.list	清单	List
+detail.notes	备注	Notes
+lists.new.title	新建清单	New List
+lists.rename.title	重命名清单	Rename List
+lists.name	清单名称	List name
+lists.rename	重命名清单…	Rename List…
+lists.delete	删除清单…	Delete List…
+lists.delete.title %@	删除清单「%@」？	Delete the list "%@"?
+lists.delete.action	删除清单	Delete List
+lists.delete.message	清单里的任务会保留：有日期的留在原来那天，没有日期的回到收集箱。	Its tasks are kept: dated ones stay on their days, the rest go back to the Inbox.
+search.prompt	搜索任务和备注	Search tasks and notes
 menu.new	新任务	New Task
-menu.day	日期	Day
+menu.newlist	新建清单…	New List…
+menu.go	前往	Go
+menu.lists	清单	Lists
 menu.prev	前一天	Previous Day
 menu.next	后一天	Next Day
 menu.today	今天	Today
-menu.paper	纸张	Paper
 menu.print	打印小票…	Print Receipt…
 menu.export	导出为图片…	Export as Image…
 menu.copy	拷贝为图片	Copy as Image
 paper.thermal	热敏纸	Thermal
 paper.kraft	牛皮纸	Kraft
 recovered.title	数据文件无法读取	Couldn't read your data
-recovered.message	原文件已原样移到一旁保存,没有被覆盖。Stub 从空白小票重新开始。	The original file was moved aside untouched, not overwritten. Stub is starting from a blank receipt.
+recovered.message	原文件已原样移到一旁保存，没有被覆盖。Stub 从空白小票重新开始。	The original file was moved aside untouched, not overwritten. Stub is starting from a blank receipt.
 recovered.reveal	在访达中显示	Show in Finder
 common.ok	好	OK
-carry.banner %@ %lld	%1$@还有 %2$lld 件没做完	%2$lld unfinished from %1$@
-carry.action	带到今天	Bring to today
-carry.yesterday	昨天	yesterday
+common.cancel	取消	Cancel
 settings.paper	纸张	Paper
 settings.sounds	音效	Sound effects
+settings.menubar	在菜单栏显示	Show in menu bar
+settings.reminders	到点提醒	Remind me at a task's time
+slot.settings	设置	Settings
+slot.close	关闭窗口	Close Window
 undo.add	添加任务	Add Task
 undo.toggle	勾选任务	Check Task
 undo.edit	编辑任务	Edit Task
@@ -53,4 +104,7 @@ undo.move	移动任务	Move Task
 undo.delete	删除任务	Delete Task
 undo.tear	撕下	Tear Off
 undo.untear	粘回	Tape Back
-undo.carry	带到今天	Bring to Today
+undo.list	修改清单	Change List
+menubar.open	打开 Stub	Open Stub
+menubar.quit	退出	Quit
+header.done %lld	已完成 %lld 件	%lld DONE
