@@ -17,7 +17,7 @@ git switch --orphan feedback-assets && git commit --allow-empty -m "feedback scr
 gh label create feedback --color FBCA04
 cd relay
 npx wrangler secret put GITHUB_TOKEN   # fine-grained token，只给 Sma1lboy/stub：Issues 读写 + Contents 读写
-npx wrangler deploy                    # 地址要和 Info.plist 里的 StubFeedbackURL 一致
+npx wrangler deploy                    # 绑在 stub-feedback.sma1lboy.me（wrangler.toml 的 routes），和 Info.plist 的 StubFeedbackURL 一致。环境里的 CLOUDFLARE_API_TOKEN 没有 Workers 权限时，用 env -u CLOUDFLARE_API_TOKEN 走 wrangler login
 ```
 
 每个 IP 每分钟最多发 5 条（`wrangler.toml` 的 `[[ratelimits]]`）；文字最长 5000 字，截图最大约 5 MB，只收 PNG；正文里的 `@` 后面插了零宽空格，反馈不会去 @ 人。测试：`node --test relay/worker.test.mjs`。
