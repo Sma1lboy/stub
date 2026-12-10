@@ -426,6 +426,23 @@
         }
       }
     },
+    "feedback.received": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Received, thanks"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已收到，谢谢"
+          }
+        }
+      }
+    },
     "feedback.remove": {
       "extractionState": "manual",
       "localizations": {

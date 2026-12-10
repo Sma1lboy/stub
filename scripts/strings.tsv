@@ -123,3 +123,4 @@ feedback.sent	已发送，点这里查看	Sent. View it on GitHub
 feedback.failed	没发出去	Couldn't send
 feedback.github	去 GitHub 提交（图片会先复制好，到页面里 ⌘V 粘贴）	Submit on GitHub (the image is copied first; paste it with ⌘V)
 update.title	更新	Updates
+feedback.received	已收到，谢谢	Received, thanks

@@ -4,20 +4,27 @@
 
 ## 用户反馈怎么变成 issue
 
-设置里写一段话点「发送」，App 把文字、截图（PNG，base64）、版本号和 macOS 版本 POST 给 `Info.plist` 里 `StubFeedbackURL` 指向的中转服务。中转服务是 `relay/worker.mjs`，一个 Cloudflare Worker：先把截图提交到仓库的 `feedback-assets` 分支，再用 bot token 建一个带 `feedback` 标签的 issue，把 issue 链接回给 App。用户不需要 GitHub 账号。
+设置里写一段话点「发送」，App 把文字、截图（PNG，base64）、版本号和 macOS 版本 POST 给 `Info.plist` 里 `StubFeedbackURL` 指向的中转服务 `https://stub-feedback.sma1lboy.me/feedback`。中转服务是 `relay/worker.mjs`，一个 Cloudflare Worker，按顺序做三件事：
 
-中转发不出去时（没部署、断网、被限流），设置里会出现「去 GitHub 提交」：打开预填好标题和正文的 issues/new 页面，同时把截图放进剪贴板，用户在页面里按 ⌘V 贴上。这条路要求用户有 GitHub 账号。
+1. 把这条反馈存进 Cloudflare KV（命名空间 `stub-feedback`）：`fb:<id>` 是文字和版本信息，`shot:<id>` 是截图。id 以时间开头，按前缀列出来就是一份按时间排的日志。
+2. 用 bot token 在仓库里建一个带 `feedback` 标签的 issue。截图链接指向 Worker 自己的 `/shot/<id>.png`，不进 git。
+3. issue 建好就把链接写回 KV，回 201 和 issue 链接，App 显示「已发送，点这里查看」。
 
-截图默认是当前小票，上面有用户的任务，而 issue 是公开的，设置里那行小字讲的就是这个。截图链接走 raw.githubusercontent.com，仓库得是公开的才显示得出来。
+GitHub 出错或者还没配 token 时，反馈已经在 KV 里了，Worker 回 202，App 显示「已收到，谢谢」。这些没建成 issue 的，KV 记录里没有 `issue` 字段，可以事后手动补。用户不需要 GitHub 账号。
 
-部署中转（一次性）：
+中转服务本身连不上时（断网、被限流），设置里会出现「去 GitHub 提交」：打开预填好标题和正文的 issues/new 页面，同时把截图放进剪贴板，用户在页面里按 ⌘V 贴上。这条路要求用户有 GitHub 账号。
+
+截图默认是当前小票，上面有用户的任务，而 issue 是公开的，`/shot/` 链接也是公开的，设置里那行小字讲的就是这个。
+
+查看和部署：
 
 ```sh
-git switch --orphan feedback-assets && git commit --allow-empty -m "feedback screenshots" && git push -u origin feedback-assets && git switch main
-gh label create feedback --color FBCA04
 cd relay
-npx wrangler secret put GITHUB_TOKEN   # fine-grained token，只给 Sma1lboy/stub：Issues 读写 + Contents 读写
-npx wrangler deploy                    # 绑在 stub-feedback.sma1lboy.me（wrangler.toml 的 routes），和 Info.plist 的 StubFeedbackURL 一致。环境里的 CLOUDFLARE_API_TOKEN 没有 Workers 权限时，用 env -u CLOUDFLARE_API_TOKEN 走 wrangler login
+alias wr='env -u CLOUDFLARE_API_TOKEN npx wrangler'   # 环境里的 CLOUDFLARE_API_TOKEN 没有 Workers 权限，走 wrangler login
+wr kv key list --binding FEEDBACK --prefix fb: --remote       # 所有反馈
+wr kv key get --binding FEEDBACK --remote "fb:<id>"           # 某一条
+wr secret put GITHUB_TOKEN   # fine-grained token，只给 Sma1lboy/stub 的 Issues 读写
+wr deploy                    # 绑在 stub-feedback.sma1lboy.me（wrangler.toml 的 routes）
 ```
 
 每个 IP 每分钟最多发 5 条（`wrangler.toml` 的 `[[ratelimits]]`）；文字最长 5000 字，截图最大约 5 MB，只收 PNG；正文里的 `@` 后面插了零宽空格，反馈不会去 @ 人。测试：`node --test relay/worker.test.mjs`。

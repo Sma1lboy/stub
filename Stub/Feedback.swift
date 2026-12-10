@@ -21,15 +21,15 @@ enum Feedback {
                 version: Updates.version, os: ProcessInfo.processInfo.operatingSystemVersionString)
     }
 
-    /// POSTs to the relay; it answers 201 with `{"url": "<issue url>"}`.
-    static func send(_ p: Payload, to relay: URL, session: URLSession = .shared) async throws -> URL {
+    /// POSTs to the relay. 201 → `{"id", "url"}` (issue filed); 202 → `{"id"}` (saved, issue not filed yet): url is nil.
+    static func send(_ p: Payload, to relay: URL, session: URLSession = .shared) async throws -> URL? {
         var req = URLRequest(url: relay, timeoutInterval: 30)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONEncoder().encode(p)
         let (data, resp) = try await session.data(for: req)
-        guard (resp as? HTTPURLResponse)?.statusCode == 201 else { throw URLError(.badServerResponse) }
-        struct Reply: Decodable { let url: URL }
+        guard [201, 202].contains((resp as? HTTPURLResponse)?.statusCode) else { throw URLError(.badServerResponse) }
+        struct Reply: Decodable { let url: URL? }
         return try JSONDecoder().decode(Reply.self, from: data).url
     }
 
@@ -57,7 +57,7 @@ struct FeedbackSection: View {
     @State private var image: NSImage?
     @State private var status = Status.idle
 
-    private enum Status: Equatable { case idle, sending, sent(URL), failed }
+    private enum Status: Equatable { case idle, sending, sent(URL?), failed }
 
     var body: some View {
         Section("feedback.title") {
@@ -84,7 +84,8 @@ struct FeedbackSection: View {
                 switch status {
                 case .idle: EmptyView()
                 case .sending: ProgressView().controlSize(.small)
-                case .sent(let url): Link("feedback.sent", destination: url)
+                case .sent(let url?): Link("feedback.sent", destination: url)
+                case .sent(nil): Text("feedback.received").foregroundStyle(.secondary)
                 case .failed:
                     Text("feedback.failed").foregroundStyle(.red)
                     Button("feedback.github", action: fallback)

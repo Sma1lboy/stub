@@ -48,15 +48,19 @@ final class InfraTests: XCTestCase {
 
         StubProtocol.reply = (201, Data(#"{"url":"https://github.com/Sma1lboy/stub/issues/7"}"#.utf8))
         let url = try await Feedback.send(p, to: relay, session: session)
-        XCTAssertEqual(url.absoluteString, "https://github.com/Sma1lboy/stub/issues/7")
+        XCTAssertEqual(url?.absoluteString, "https://github.com/Sma1lboy/stub/issues/7")
         let (req, body) = try XCTUnwrap(StubProtocol.last)
         XCTAssertEqual(req.httpMethod, "POST")
         let sent = try JSONDecoder().decode(Feedback.Payload.self, from: try XCTUnwrap(body))
         XCTAssertEqual(sent, p)
         XCTAssertEqual(Data(base64Encoded: sent.screenshot!), png)
 
+        StubProtocol.reply = (202, Data(#"{"id":"x"}"#.utf8))
+        let saved = try await Feedback.send(p, to: relay, session: session)
+        XCTAssertNil(saved, "saved by the relay, no issue yet: still a success")
+
         StubProtocol.reply = (429, Data())
-        do { _ = try await Feedback.send(p, to: relay, session: session); XCTFail("non-201 must throw") } catch {}
+        do { _ = try await Feedback.send(p, to: relay, session: session); XCTFail("an error status must throw") } catch {}
     }
 
     /// Settings (with the update and feedback sections) lays out and draws; attached as `settings` for a look.
