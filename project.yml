@@ -10,15 +10,22 @@ settings:
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: 68562FABX7
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: "2.10.1"
 targets:
   Stub:
     type: application
     platform: macOS
     sources: [Stub]
+    dependencies:
+      - package: Sparkle
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: me.sma1lboy.stub
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Stub/Info.plist # Sparkle keys; merged with the generated plist
         INFOPLIST_KEY_CFBundleDisplayName: Stub
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 sma1lboy"

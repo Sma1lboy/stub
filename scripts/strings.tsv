@@ -108,3 +108,18 @@ undo.list	修改清单	Change List
 menubar.open	打开 Stub	Open Stub
 menubar.quit	退出	Quit
 header.done %lld	已完成 %lld 件	%lld DONE
+update.auto	自动检查更新	Check for updates automatically
+update.version %@	版本 %@	Version %@
+update.check	立即检查	Check Now
+update.menu	检查更新…	Check for Updates…
+feedback.title	反馈	Feedback
+feedback.placeholder	遇到了什么问题，或者想要什么功能？	What went wrong, or what would you like to see?
+feedback.screenshot	截图	Screenshot
+feedback.pick	换一张图…	Choose Image…
+feedback.remove	不附图	Remove Image
+feedback.public	描述和图片会公开发到 GitHub issue 里。默认附的是当前小票，上面有你的任务，介意就去掉或换一张。	Your note and image are posted publicly as a GitHub issue. The image is your current receipt by default, tasks included. Remove it or choose another if you'd rather not share them.
+feedback.send	发送	Send
+feedback.sent	已发送，点这里查看	Sent. View it on GitHub
+feedback.failed	没发出去	Couldn't send
+feedback.github	去 GitHub 提交（图片会先复制好，到页面里 ⌘V 粘贴）	Submit on GitHub (the image is copied first; paste it with ⌘V)
+update.title	更新	Updates

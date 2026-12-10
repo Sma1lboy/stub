@@ -43,6 +43,7 @@ struct StubApp: App {
         }
         .commands {
             CommandGroup(after: .appInfo) {
+                Button("update.menu") { Updates.updater.checkForUpdates() }
             }
             CommandGroup(replacing: .newItem) {
                 Button("menu.new") { app.requestAdd() }.keyboardShortcut("n")
@@ -335,6 +336,8 @@ struct SettingsView: View {
             Toggle("settings.menubar", isOn: $menuBar)
             Toggle("settings.reminders", isOn: $reminders)
                 .onChange(of: reminders) { Notifier.sync(store.items) }
+            UpdateSection()
+            FeedbackSection()
         }
         .formStyle(.grouped)
         .frame(width: 380)
