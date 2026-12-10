@@ -62,7 +62,10 @@ jobs:
       - name: Publish (the appcast rides on the release; SUFeedURL reads releases/latest)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/release/* --verify-tag --generate-notes
+        # Stub.zip is the same build under a fixed name, so README can link releases/latest/download/Stub.zip.
+        run: |
+          cp dist/release/Stub-*.zip "$RUNNER_TEMP/Stub.zip"
+          gh release create "$GITHUB_REF_NAME" dist/release/* "$RUNNER_TEMP/Stub.zip" --verify-tag --generate-notes
 
       - name: Remove the keychain and key
         if: always()
