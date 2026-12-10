@@ -1,0 +1,19 @@
+name: 问题 / Bug
+description: 哪里坏了 / Something is broken
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么 / What happened
+      description: 怎么操作的、看到了什么、本来应该是什么样。截图直接拖进来。 / Steps, what you saw, what you expected. Drag screenshots in.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Stub 版本和 macOS 版本 / Stub and macOS version
+      description: 设置（⌘,）里能看到 Stub 版本。 / Stub's version is in Settings (⌘,).
+      placeholder: Stub 1.0.0 (12) · macOS 15.5
+    validations:
+      required: true

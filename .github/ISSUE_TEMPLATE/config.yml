@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 没有 GitHub 账号？/ No GitHub account?
+    url: https://github.com/Sma1lboy/stub#反馈和更新
+    about: 在 Stub 的设置（⌘,）里写反馈，可以附截图，不用登录。 / Use Settings (⌘,) → Feedback in the app. No sign-in needed.

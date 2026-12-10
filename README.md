@@ -51,6 +51,12 @@ Stub 是一个 macOS 待办应用，界面是一张小票。每条任务可以�
 
 菜单栏图标点开是今天的小票，可以在设置里关掉。设置（⌘,）里还能切换热敏纸和牛皮纸、关掉音效和提醒。界面语言跟随系统，现在支持中文和英文。系统开了「减弱动态效果」时，撕纸和盖章只用淡入淡出。
 
+## 反馈和更新
+
+设置（⌘,）最下面可以直接写反馈，默认附上当前小票的截图，也可以换一张图或者不附。点发送后会在 GitHub 上建一个公开的 issue，不需要 GitHub 账号。有账号的话也可以直接去 [issues](https://github.com/Sma1lboy/stub/issues/new/choose) 提。
+
+Stub 会自动检查新版本，有更新时弹窗问你要不要装。设置里可以关掉自动检查，也可以点「立即检查」，App 菜单里也有「检查更新…」。
+
 ## 数据
 
 旧版本按天存的数据，第一次打开新版本时会自动转换，原文件另存为同目录的 `receipts.v1-backup.json`。
@@ -71,4 +77,4 @@ xcodebuild -project Stub.xcodeproj -scheme Stub test   # 单元测试
 
 文案在 `scripts/strings.tsv` 里改，一行一条，三列依次是键、中文、英文，中文为准。改完运行 `python3 scripts/gen-strings.py` 重新生成 `Stub/Localizable.xcstrings`，再运行 `python3 scripts/check-i18n.py` 检查：代码里用到但表里没有的键、表里没人用的键、缺翻译的键，都会让它报错。
 
-发布前还要公证，`build.sh` 结尾的注释里有命令。
+发版、自动更新的签名密钥、反馈中转服务和 issue 分拣见 [docs/RELEASING.md](docs/RELEASING.md)。
