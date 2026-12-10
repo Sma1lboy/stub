@@ -5,63 +5,50 @@ import worker from "./worker.mjs";
 
 function kv() {
   const m = new Map();
-  return { m, put: async (k, v) => void m.set(k, v), get: async (k) => m.get(k) ?? null };
+  return {
+    m,
+    put: async (k, v) => void m.set(k, v),
+    get: async (k) => m.get(k) ?? null,
+    list: async ({ prefix }) => ({ keys: [...m.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })) }),
+  };
 }
-const mkEnv = (extra = {}) => ({ REPO: "o/stub", GITHUB_TOKEN: "t", FEEDBACK: kv(), ...extra });
+const mkEnv = (extra = {}) => ({ READ_TOKEN: "r", FEEDBACK: kv(), ...extra });
 const post = (body) => new Request("https://relay.test/feedback", { method: "POST", body: JSON.stringify(body) });
+const get = (path, token = "r") => new Request(`https://relay.test${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
 const PNG = "iVBORw0KGgoAAAA=";
 
-function mockGitHub(status = 201) {
-  const calls = [];
-  globalThis.fetch = async (url, init) => {
-    calls.push({ url, body: JSON.parse(init.body), auth: init.headers.authorization });
-    return Response.json({ html_url: "https://github.com/o/stub/issues/3" }, { status });
-  };
-  return calls;
-}
+test("a report is stored and can be polled with a cursor, screenshot included", async () => {
+  const env = mkEnv();
+  const a = await (await worker.fetch(post({ text: "Tear is stuck", screenshot: PNG, version: "1.0.2 (9)", os: "15.5" }), env)).json();
+  const b = await (await worker.fetch(post({ text: "second" }), env)).json();
+  const [ida, idb] = [a.id, b.id].sort();
 
-test("stores the report and screenshot in KV, then opens a labelled issue linking the screenshot", async () => {
-  const calls = mockGitHub(), env = mkEnv();
-  const res = await worker.fetch(post({ text: "Tear is stuck\n@someone look", screenshot: PNG, version: "1.0.0 (1)", os: "15.5" }), env);
-  assert.equal(res.status, 201);
-  const { id, url } = await res.json();
-  assert.equal(url, "https://github.com/o/stub/issues/3");
-  const saved = JSON.parse(env.FEEDBACK.m.get(`fb:${id}`));
-  assert.equal(saved.issue, url);
-  assert.ok(saved.text.includes("@​someone"), "mentions are defused");
-  const [issue] = calls;
-  assert.equal(issue.url, "https://api.github.com/repos/o/stub/issues");
-  assert.equal(issue.auth, "Bearer t");
-  assert.equal(issue.body.title, "Tear is stuck");
-  assert.deepEqual(issue.body.labels, ["feedback"]);
-  assert.ok(issue.body.body.includes(`https://relay.test/shot/${id}.png`));
-  assert.ok(issue.body.body.includes("Stub 1.0.0 (1) · macOS 15.5"));
+  const all = await (await worker.fetch(get("/feedback"), env)).json();
+  assert.deepEqual(all.items.map((i) => i.id), [ida, idb]);
+  const after = await (await worker.fetch(get(`/feedback?after=${ida}`), env)).json();
+  assert.deepEqual(after.items.map((i) => i.id), [idb]);
 
-  const img = await worker.fetch(new Request(`https://relay.test/shot/${id}.png`), env);
+  const img = await worker.fetch(get(`/shot/${a.id}.png`), env);
   assert.equal(img.status, 200);
   assert.equal(img.headers.get("content-type"), "image/png");
-  assert.equal((await worker.fetch(new Request("https://relay.test/shot/nope.png"), env)).status, 404);
 });
 
-test("rejects bad input before storing or touching GitHub", async () => {
-  const calls = mockGitHub(), env = mkEnv();
+test("reading needs the token; nothing is public", async () => {
+  const env = mkEnv();
+  const { id } = await (await worker.fetch(post({ text: "x", screenshot: PNG }), env)).json();
+  for (const t of [null, "wrong"]) {
+    assert.equal((await worker.fetch(get("/feedback", t), env)).status, 404);
+    assert.equal((await worker.fetch(get(`/shot/${id}.png`, t), env)).status, 404);
+  }
+  assert.equal((await worker.fetch(get("/feedback"), mkEnv({ READ_TOKEN: undefined }))).status, 404, "no token configured = closed");
+});
+
+test("rejects bad input before storing", async () => {
+  const env = mkEnv();
   assert.equal((await worker.fetch(post({ text: "   " }), env)).status, 400);
   assert.equal((await worker.fetch(post({ text: "x", screenshot: "R0lGODlh" }), env)).status, 400);
   assert.equal((await worker.fetch(post({ text: "x", screenshot: "iVBORw0KGgo" + "A".repeat(7_000_000) }), env)).status, 413);
-  assert.equal((await worker.fetch(new Request("https://relay.test/feedback"), env)).status, 404);
   const limited = { ...env, LIMIT: { limit: async () => ({ success: false }) } };
   assert.equal((await worker.fetch(post({ text: "x" }), limited)).status, 429);
-  assert.equal(calls.length, 0);
   assert.equal(env.FEEDBACK.m.size, 0);
-});
-
-test("GitHub down or no token: still saved, answered 202 without an issue url", async () => {
-  mockGitHub(403);
-  for (const env of [mkEnv(), mkEnv({ GITHUB_TOKEN: undefined })]) {
-    const res = await worker.fetch(post({ text: "x" }), env);
-    assert.equal(res.status, 202);
-    const { id, url } = await res.json();
-    assert.equal(url, undefined);
-    assert.equal(JSON.parse(env.FEEDBACK.m.get(`fb:${id}`)).text, "x");
-  }
 });

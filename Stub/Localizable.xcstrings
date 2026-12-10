@@ -415,13 +415,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your note and image are posted publicly as a GitHub issue. The image is your current receipt by default, tasks included. Remove it or choose another if you'd rather not share them."
+            "value": "Only the developer sees your note and image. The image is your current receipt by default, tasks included. Remove it or choose another if you'd rather not share them."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "描述和图片会公开发到 GitHub issue 里。默认附的是当前小票，上面有你的任务，介意就去掉或换一张。"
+            "value": "只有开发者能看到你的描述和图片。默认附的是当前小票，上面有你的任务，介意就去掉或换一张。"
           }
         }
       }

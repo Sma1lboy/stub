@@ -6,10 +6,7 @@ compatibility_date = "2026-12-01"
 workers_dev = false
 routes = [{ pattern = "stub-feedback.sma1lboy.me", custom_domain = true }]
 
-[vars]
-REPO = "Sma1lboy/stub"
-
-# Every report and screenshot (fb:<id>, shot:<id>). List: wrangler kv key list --binding FEEDBACK --prefix fb: --remote
+# Every report and screenshot (fb:<id>, shot:<id>). Poll with GET /feedback?after=<id> (Bearer READ_TOKEN).
 [[kv_namespaces]]
 binding = "FEEDBACK"
 id = "12efa6737393405289ada66bed85d60f"

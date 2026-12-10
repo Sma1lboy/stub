@@ -117,7 +117,7 @@ feedback.placeholder	遇到了什么问题，或者想要什么功能？	What we
 feedback.screenshot	截图	Screenshot
 feedback.pick	换一张图…	Choose Image…
 feedback.remove	不附图	Remove Image
-feedback.public	描述和图片会公开发到 GitHub issue 里。默认附的是当前小票，上面有你的任务，介意就去掉或换一张。	Your note and image are posted publicly as a GitHub issue. The image is your current receipt by default, tasks included. Remove it or choose another if you'd rather not share them.
+feedback.public	只有开发者能看到你的描述和图片。默认附的是当前小票，上面有你的任务，介意就去掉或换一张。	Only the developer sees your note and image. The image is your current receipt by default, tasks included. Remove it or choose another if you'd rather not share them.
 feedback.send	发送	Send
 feedback.sent	已发送，点这里查看	Sent. View it on GitHub
 feedback.failed	没发出去	Couldn't send

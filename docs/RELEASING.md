@@ -4,30 +4,29 @@
 
 ## 用户反馈怎么变成 issue
 
-设置里写一段话点「发送」，App 把文字、截图（PNG，base64）、版本号和 macOS 版本 POST 给 `Info.plist` 里 `StubFeedbackURL` 指向的中转服务 `https://stub-feedback.sma1lboy.me/feedback`。中转服务是 `relay/worker.mjs`，一个 Cloudflare Worker，按顺序做三件事：
+设置里写一段话点「发送」，App 把文字、截图（PNG，base64）、版本号和 macOS 版本 POST 给 `Info.plist` 里 `StubFeedbackURL` 指向的 `https://stub-feedback.sma1lboy.me/feedback`。这是 `relay/worker.mjs`，一个 Cloudflare Worker，只做一件事：把反馈存进 Cloudflare KV（`fb:<id>` 是文字和版本，`shot:<id>` 是截图），回 202。不公开，不碰 GitHub，用户不需要任何账号。
 
-1. 把这条反馈存进 Cloudflare KV（命名空间 `stub-feedback`）：`fb:<id>` 是文字和版本信息，`shot:<id>` 是截图。id 以时间开头，按前缀列出来就是一份按时间排的日志。
-2. 用 bot token 在仓库里建一个带 `feedback` 标签的 issue。截图链接指向 Worker 自己的 `/shot/<id>.png`，不进 git。
-3. issue 建好就把链接写回 KV，回 201 和 issue 链接，App 显示「已发送，点这里查看」。
+所有反馈只在这一个地方，轮询它就行：
 
-GitHub 出错或者还没配 token 时，反馈已经在 KV 里了，Worker 回 202，App 显示「已收到，谢谢」。这些没建成 issue 的，KV 记录里没有 `issue` 字段，可以事后手动补。用户不需要 GitHub 账号。
+```sh
+T=$(security find-generic-password -a stub-feedback -s stub-feedback-read -w)   # 读取 token，在登录钥匙串里
+curl -s -H "Authorization: Bearer $T" "https://stub-feedback.sma1lboy.me/feedback?after=<上次最后一条的 id>"
+curl -s -H "Authorization: Bearer $T" -o shot.png "https://stub-feedback.sma1lboy.me/shot/<id>.png"
+```
 
-中转服务本身连不上时（断网、被限流），设置里会出现「去 GitHub 提交」：打开预填好标题和正文的 issues/new 页面，同时把截图放进剪贴板，用户在页面里按 ⌘V 贴上。这条路要求用户有 GitHub 账号。
+id 以 UTC 时间开头，按到达顺序排；`after` 就是游标，记住上次看到的最后一个 id，下次从它之后取，一次最多 100 条。不带 token 的读请求一律 404。
 
-截图默认是当前小票，上面有用户的任务，而 issue 是公开的，`/shot/` 链接也是公开的，设置里那行小字讲的就是这个。
+中转服务连不上时（断网、被限流），设置里会出现「去 GitHub 提交」：打开预填的 issues/new 页面，截图放进剪贴板。这条路要用户有 GitHub 账号，是公开的。
 
-查看和部署：
+部署（`CLOUDFLARE_API_TOKEN` 没有 Workers 权限，走 wrangler login）：
 
 ```sh
 cd relay
-alias wr='env -u CLOUDFLARE_API_TOKEN npx wrangler'   # 环境里的 CLOUDFLARE_API_TOKEN 没有 Workers 权限，走 wrangler login
-wr kv key list --binding FEEDBACK --prefix fb: --remote       # 所有反馈
-wr kv key get --binding FEEDBACK --remote "fb:<id>"           # 某一条
-wr secret put GITHUB_TOKEN   # fine-grained token，只给 Sma1lboy/stub 的 Issues 读写
-wr deploy                    # 绑在 stub-feedback.sma1lboy.me（wrangler.toml 的 routes）
+env -u CLOUDFLARE_API_TOKEN npx wrangler deploy                       # 绑在 stub-feedback.sma1lboy.me
+security find-generic-password -a stub-feedback -s stub-feedback-read -w | env -u CLOUDFLARE_API_TOKEN npx wrangler secret put READ_TOKEN
 ```
 
-每个 IP 每分钟最多发 5 条（`wrangler.toml` 的 `[[ratelimits]]`）；文字最长 5000 字，截图最大约 5 MB，只收 PNG；正文里的 `@` 后面插了零宽空格，反馈不会去 @ 人。测试：`node --test relay/worker.test.mjs`。
+每个 IP 每分钟最多发 5 条；文字最长 5000 字，截图最大约 5 MB，只收 PNG。测试：`node --test relay/worker.test.mjs`。
 
 ## 自动更新
 
@@ -72,7 +71,9 @@ SKIP_NOTARIZE=1 scripts/release.sh 1.1.0 99               # 不公证，只走�
 
 `.github/workflows/ci.yml` 在每个 PR 和 main 上跑：用 `strings.tsv` 重新生成文案目录、和提交的对比，再跑 `check-i18n.py`，再跑中转服务的测试，最后跑 `xcodebuild test`。runner 上没有 Developer ID 证书，所以 ad-hoc 签名，并换成 `me.sma1lboy.stub.ci` 这个 bundle id：同一个 bundle id 换了签名去开已有的沙盒容器，测试宿主会卡在沙盒初始化，在开发机上照抄这行命令时会撞上。
 
-## issue 分拣
+## 反馈和 issue 分拣
+
+分拣 routine 每轮先轮询上面的反馈接口（游标存在 `$AUTOPILOT_DATA/feedback-cursor`），值得做的整理成 issue 或直接派任务，issue 里只写问题本身，不贴用户原话和截图；再处理 GitHub 上别人直接提的 issue。
 
 和 rove、Bowl 用同一套：`~/.rove/ops/scripts/rove_autopilot.py` 按 `AUTOPILOT_DATA` 目录里的 `repo.json` 决定管哪个仓库，`pending` 列出没处理的 issue，分拣 routine 按 `~/.rove/ops/skills/software-development/rove-triage/SKILL.md` 给每个 issue 回复、关掉或派一个任务去修，修好的 PR 再由 CI 和 PR 跟进 routine 接手。仓库建好以后，在本机执行：
 

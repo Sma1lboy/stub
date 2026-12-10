@@ -57,7 +57,7 @@ Stub 是一个 macOS 待办应用，界面是一张小票。每条任务可以�
 
 ## 反馈和更新
 
-设置（⌘,）最下面可以直接写反馈，默认附上当前小票的截图，也可以换一张图或者不附。点发送后会在 GitHub 上建一个公开的 issue，不需要 GitHub 账号。有账号的话也可以直接去 [issues](https://github.com/Sma1lboy/stub/issues/new/choose) 提。
+设置（⌘,）最下面可以直接写反馈，默认附上当前小票的截图，也可以换一张图或者不附。点发送后只有开发者能看到，不需要任何账号。有账号的话也可以直接去 [issues](https://github.com/Sma1lboy/stub/issues/new/choose) 提。
 
 Stub 会自动检查新版本，有更新时弹窗问你要不要装。设置里可以关掉自动检查，也可以点「立即检查」，App 菜单里也有「检查更新…」。
 
