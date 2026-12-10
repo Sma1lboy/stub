@@ -1,0 +1,56 @@
+Stub	Stub	Stub
+receipt.title	今 日 小 票	TODAY'S RECEIPT
+receipt.motto	~ 一 次 一 天 ~	~ ONE DAY AT A TIME. ~
+total.title	合计	TOTAL
+total.done %lld %lld	已完成 %1$lld/%2$lld	%1$lld/%2$lld DONE
+total.tasks	任务总数	TOTAL TASKS
+total.completed	已完成	COMPLETED
+total.remaining	剩余	REMAINING
+total.completion	完成率	COMPLETION
+part.morning	早上	MORNING
+part.afternoon	下午	AFTERNOON
+part.evening	晚上	EVENING
+hint.empty	以时间开头自动归类,如「09:30 晨跑」	Start with a time to auto-file it, e.g. "09:30 Run"
+tear.action	撕下	Tear off
+tear.help	这一段都做完了,点击或往下拖就能撕掉	All done here — click or drag down to tear it off
+torn.stub %@ %lld	%1$@ · 已撕下 %2$lld 项	%1$@ · %2$lld torn off
+torn.restore	粘回去	Tape back
+torn.restore.help	把撕下的这段接回小票	Put this section back on the receipt
+stamp.done	全部完成	ALL DONE
+row.done	标记完成	Mark as done
+row.undone	标记未完成	Mark as not done
+row.delete	删除	Delete
+row.edit	编辑	Edit
+row.move	移到	Move to
+row.state.done	已完成	Done
+row.state.open	未完成	Not done
+add.prompt	写一条…	Add a line…
+add.label %@	在%@添加任务	Add a task to %@
+menu.new	新任务	New Task
+menu.day	日期	Day
+menu.prev	前一天	Previous Day
+menu.next	后一天	Next Day
+menu.today	今天	Today
+menu.paper	纸张	Paper
+menu.print	打印小票…	Print Receipt…
+menu.export	导出为图片…	Export as Image…
+menu.copy	拷贝为图片	Copy as Image
+paper.thermal	热敏纸	Thermal
+paper.kraft	牛皮纸	Kraft
+recovered.title	数据文件无法读取	Couldn't read your data
+recovered.message	原文件已原样移到一旁保存,没有被覆盖。Stub 从空白小票重新开始。	The original file was moved aside untouched, not overwritten. Stub is starting from a blank receipt.
+recovered.reveal	在访达中显示	Show in Finder
+common.ok	好	OK
+carry.banner %@ %lld	%1$@还有 %2$lld 件没做完	%2$lld unfinished from %1$@
+carry.action	带到今天	Bring to today
+carry.yesterday	昨天	yesterday
+settings.paper	纸张	Paper
+settings.sounds	音效	Sound effects
+undo.add	添加任务	Add Task
+undo.toggle	勾选任务	Check Task
+undo.edit	编辑任务	Edit Task
+undo.move	移动任务	Move Task
+undo.delete	删除任务	Delete Task
+undo.tear	撕下	Tear Off
+undo.untear	粘回	Tape Back
+undo.carry	带到今天	Bring to Today

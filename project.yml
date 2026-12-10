@@ -1,0 +1,51 @@
+name: Stub
+options:
+  bundleIdPrefix: me.sma1lboy
+  deploymentTarget:
+    macOS: "15.0"
+  developmentLanguage: zh-Hans
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: 68562FABX7
+targets:
+  Stub:
+    type: application
+    platform: macOS
+    sources: [Stub]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.sma1lboy.stub
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Stub
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 sma1lboy"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_ENTITLEMENTS: Stub/Stub.entitlements
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "Developer ID Application"
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
+  StubTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [StubTests]
+    dependencies:
+      - target: Stub
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "Developer ID Application"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Stub.app/Contents/MacOS/Stub"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  Stub:
+    build:
+      targets:
+        Stub: all
+    test:
+      targets: [StubTests]
