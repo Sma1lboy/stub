@@ -5,7 +5,21 @@ import UniformTypeIdentifiers
 final class AppState {
     var scope: Scope = .day(dayKey(.now))
     var query = ""
-    var showBox = false
+    var showBox = false {
+        didSet { if !showBox { weekly = false; selectedSlip = nil } }
+    }
+    var weekly = false
+    var selectedSlip: String?
+
+    func navigate(_ direction: Int, store: Store) {
+        guard showBox else { shift(direction); return }
+        let days = receiptKeys(store: store)
+        let key = selectedSlip ?? store.today
+        let start = weekly ? Slip.monday(key) : key
+        if let next = direction < 0 ? days.last(where: { $0 < start }) : days.first(where: { $0 > start }) {
+            selectedSlip = next
+        }
+    }
     /// ⌘N: bumped to ask the visible receipt to focus its add row.
     var addRequest: UUID?
     /// ⇧⌘N: bumped to ask the window to show the new-list prompt.
@@ -84,8 +98,8 @@ private struct StubApp<Receipt: ReceiptWindow>: App {
                 Button("update.menu") { Updates.updater.checkForUpdates() }
             }
             CommandGroup(replacing: .newItem) {
-                Button("menu.new") { app.requestAdd() }.keyboardShortcut("n")
-                Button("menu.newlist") { app.newListRequest = UUID() }.keyboardShortcut("n", modifiers: [.command, .shift])
+                Button("menu.new") { app.showBox = false; app.requestAdd() }.keyboardShortcut("n")
+                Button("menu.newlist") { app.showBox = false; app.newListRequest = UUID() }.keyboardShortcut("n", modifiers: [.command, .shift])
             }
             CommandMenu("menu.go") {
                 Button("scope.inbox") { go(.inbox) }.keyboardShortcut("1")
@@ -103,11 +117,11 @@ private struct StubApp<Receipt: ReceiptWindow>: App {
                     ForEach(store.lists) { l in Button(l.name) { go(.list(l.id)) } }
                 }
                 Divider()
-                Button("menu.prev") { withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) { app.shift(-1) } }
-                    .keyboardShortcut("[").disabled(!app.isDay)
-                Button("menu.next") { withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) { app.shift(1) } }
-                    .keyboardShortcut("]").disabled(!app.isDay)
-                Button("menu.today") { go(.day(dayKey(.now))) }.keyboardShortcut("t").disabled(app.isToday)
+                Button("menu.prev") { withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) { app.navigate(-1, store: store) } }
+                    .keyboardShortcut("[").disabled(!app.isDay && !app.showBox)
+                Button("menu.next") { withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) { app.navigate(1, store: store) } }
+                    .keyboardShortcut("]").disabled(!app.isDay && !app.showBox)
+                Button("menu.today") { go(.day(dayKey(.now))) }.keyboardShortcut("t").disabled(app.isToday && !app.showBox)
             }
             CommandGroup(replacing: .printItem) {
                 Button("menu.print") { Exporter.print(store: store, app: app, style: paper) }.keyboardShortcut("p")
@@ -135,6 +149,7 @@ private struct StubApp<Receipt: ReceiptWindow>: App {
     }
 
     private func go(_ scope: Scope) {
+        app.showBox = false
         withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) { app.scope = scope }
     }
 }
@@ -166,8 +181,13 @@ struct ContentView: View {
     /// Borderless and headless: the window itself is invisible — only the paper shows, torn at both ends.
     /// Fully transparent areas let clicks through to whatever is behind.
     var body: some View {
-        @Bindable var state = app
-        dialogs(lifecycle(main))
+        dialogs(lifecycle(ZStack {
+            main.opacity(app.showBox ? 0 : 1).disabled(app.showBox).allowsHitTesting(!app.showBox).accessibilityHidden(app.showBox)
+            if app.showBox {
+                ReceiptBox().frame(width: 452, height: Self.height).receiptBackground()
+                    .transition(reduceMotion ? .opacity : .receiptSwap)
+            }
+        }.animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.48), value: app.showBox)))
             .background(WindowLevel(pinned: pinned))
             .onOpenURL { url in
                 guard url.scheme == "stub-receipt", url.host == "today" else { return }
@@ -175,7 +195,6 @@ struct ContentView: View {
                 app.showBox = false
                 app.goToday()
             }
-            .sheet(isPresented: $state.showBox) { ReceiptBox().environment(store) }
             .overlay(alignment: .bottom) {
                 if store.saveFailed { Button("journal.retry") { store.saveNow() }.padding() }
             }
@@ -412,6 +431,11 @@ struct SettingsView: View {
 enum Exporter {
     static func image(store: Store, app: AppState, style: PaperStyle) -> NSImage? {
         _ = PaperTexture.image(style) // ImageRenderer renders one frame; the texture must already exist
+        if app.showBox {
+            let renderer = ImageRenderer(content: app.ticket(store: store, style: style).padding(12))
+            renderer.scale = 2
+            return renderer.nsImage
+        }
         let view = ReceiptView(scope: app.scope, style: style, interactive: false)
             .environment(store).environment(app)
             .padding(32)
@@ -423,7 +447,8 @@ enum Exporter {
 
     static func save(store: Store, app: AppState, style: PaperStyle) {
         guard let img = image(store: store, app: app, style: style) else { return NSSound.beep() }
-        saveImage(img, name: "Stub-\(dayKey(app.date))")
+        let key = app.showBox ? app.ticket(store: store, style: style).report.start : dayKey(app.date)
+        saveImage(img, name: "Stub-\(key)" + (app.showBox && app.weekly ? "-week" : ""))
     }
 
     static func saveImage(_ img: NSImage, name: String) {
@@ -459,7 +484,7 @@ enum Exporter {
     }
 }
 
-private extension View {
+extension View {
     @ViewBuilder func receiptBackground() -> some View {
         if #available(macOS 15, *), !demoSonoma {
             containerBackground(.clear, for: .window)

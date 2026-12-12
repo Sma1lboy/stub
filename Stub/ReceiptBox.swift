@@ -2,100 +2,162 @@ import SwiftUI
 
 struct ReceiptBox: View {
     @Environment(Store.self) private var store
-    @Environment(\.dismiss) private var dismiss
+    @Environment(AppState.self) private var app
     @AppStorage("paper") private var paper = PaperStyle.thermal
-    @State private var weekly = false
-    @State private var selected: String?
     @State private var copied = false
     @State private var moved = false
     @State private var confirming = false
 
     var body: some View {
-        let slips = store.slips(through: store.today)
-        let key = selected ?? store.today
-        let start = weekly ? Slip.monday(key) : key
-        let keys = Set((Array(slips.keys) + [store.today]).map { weekly ? Slip.monday($0) : $0 }).sorted()
-        let report = Report(start: start, weekly: weekly, slips: slips)
-        let pending = weekly ? 0 : store.pending(on: report.days[0]).count
-        let saved = store.data.journal?[key] != nil
-        let current = report.end >= store.today && (weekly || !saved)
-        let ticket = ReportPaper(report: report, style: paper, current: current)
-        VStack(spacing: 12) {
-            HStack {
-                Label("journal.title", systemImage: "archivebox").font(.headline)
-                Spacer()
-                Picker("journal.title", selection: $weekly) {
-                    Text("journal.daily").tag(false)
-                    Text("journal.weekly").tag(true)
-                }.pickerStyle(.segmented).labelsHidden().frame(width: 175)
-                Spacer()
-                Button { dismiss() } label: { Image(systemName: "xmark.circle.fill") }
-                    .keyboardShortcut(.cancelAction).buttonStyle(.plain).accessibilityLabel(Text("slot.close"))
+        let ticket = app.ticket(store: store, style: paper)
+        let report = ticket.report
+        let start = report.start
+        let keys = app.receiptKeys(store: store)
+        ScrollView {
+            VStack(spacing: 14) {
+                toolbar(report, keys)
+                DashedRule(color: paper.faint)
+                ticket.contents
+                actions(report)
+                Text(report.weekly ? "journal.week" : "journal.history")
+                    .font(.receipt(10)).foregroundStyle(paper.ink.opacity(0.62)).multilineTextAlignment(.center)
             }
+            .padding(.horizontal, 26).padding(.vertical, 22)
+            .frame(width: 380)
+            .background(paper.paper)
+            .overlay { PaperTextureView(style: paper).allowsHitTesting(false) }
+            .clipShape(Serrated())
+            .shadow(color: .black.opacity(0.12), radius: 18, y: 10)
+            .padding(.top, 8).padding(.bottom, 40)
+            .frame(maxWidth: .infinity)
+        }
+        .id(start + String(report.weekly))
+        .transition(.opacity)
+        .scrollIndicators(.never).belowSlot()
+        .buttonStyle(.plain).font(.receipt(11, .semibold))
+        .foregroundStyle(paper.ink).environment(\.colorScheme, .light)
+        .onChange(of: start) { reset() }
+        .onChange(of: report.weekly) { reset() }
+        .onChange(of: store.data) { copied = false; confirming = false }
+    }
+
+    private func reset() { moved = false; copied = false; confirming = false }
+
+    private func toolbar(_ report: Report, _ keys: [String]) -> some View {
+        let earlier = keys.last { $0 < report.start }
+        let later = keys.first { $0 > report.start }
+        return VStack(spacing: 14) {
+            HStack(spacing: 5) {
+                Button { app.showBox = false } label: {
+                    Label("journal.title", systemImage: "chevron.left").labelStyle(.titleAndIcon)
+                }.keyboardShortcut(.cancelAction).help(Text("journal.back"))
+                Spacer(minLength: 8)
+                tab(false, "journal.daily")
+                tab(true, "journal.weekly")
+                Spacer(minLength: 8)
+                Button("scope.today") { app.selectedSlip = nil }.help(Text("journal.return"))
+            }
+            .frame(height: 24).receiptDragHandle()
             HStack {
-                let earlier = keys.last { $0 < start }
-                let later = keys.first { $0 > start }
-                Button { selected = earlier } label: { Image(systemName: "chevron.left") }
-                    .disabled(earlier == nil).accessibilityLabel(Text("journal.previous"))
+                icon("chevron.left", "journal.previous") { app.selectedSlip = earlier }
+                    .disabled(earlier == nil).opacity(earlier == nil ? 0.25 : 1)
+                Spacer()
                 Menu {
                     ForEach(keys.reversed(), id: \.self) { day in
-                        Button { selected = day } label: { Text(verbatim: day) }
+                        Button { app.selectedSlip = day } label: { Text(verbatim: day) }
                     }
-                } label: { Text(verbatim: weekly ? "\(start) – \(report.end)" : start) }
-                .frame(width: 215)
-                Button { selected = later } label: { Image(systemName: "chevron.right") }
-                    .disabled(later == nil).accessibilityLabel(Text("journal.next"))
-                Button { selected = nil } label: { Text("scope.today") }.help(Text("journal.return"))
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(verbatim: report.heading).font(.receipt(report.weekly ? 19 : 29, .bold))
+                            .background(alignment: .bottom) { paper.highlight.frame(height: 10) }
+                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+                    }
+                }
+                .menuStyle(.button).menuIndicator(.hidden).fixedSize()
+                Spacer()
+                icon("chevron.right", "journal.next") { app.selectedSlip = later }
+                    .disabled(later == nil).opacity(later == nil ? 0.25 : 1)
             }
-            ScrollView {
-                ticket.shadow(color: .black.opacity(0.12), radius: 7, y: 4).padding(.vertical, 14)
-                    .frame(maxWidth: .infinity)
-            }.id(start + String(weekly)).background(.black.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
-            Text(weekly ? "journal.week" : "journal.history").font(.caption).foregroundStyle(.secondary)
-            if store.saveFailed {
-                Button("journal.retry") { store.saveNow() }
-            } else if !weekly, report.total > 0 {
-                if key == store.today && saved && pending > 0 {
-                    Button("journal.recarry") { store.settle(key, carry: true) }
-                } else if key == store.today && !saved {
+        }
+    }
+
+    private func tab(_ weekly: Bool, _ text: LocalizedStringKey) -> some View {
+        Button { app.weekly = weekly } label: {
+            Text(text).padding(.vertical, 4).padding(.horizontal, 7)
+                .background(app.weekly == weekly ? paper.highlight : Color.clear, in: Capsule())
+        }.accessibilityAddTraits(app.weekly == weekly ? .isSelected : [])
+    }
+
+    private func icon(_ name: String, _ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: name).font(.system(size: 12, weight: .medium))
+                .frame(width: 24, height: 24).contentShape(Rectangle())
+        }.help(Text(title)).accessibilityLabel(Text(title))
+    }
+
+    @ViewBuilder private func actions(_ report: Report) -> some View {
+        let key = report.start
+        let pending = store.pending(on: report.days[0]).count
+        let saved = store.data.journal?[key] != nil
+        if confirming && !report.weekly && pending > 0 && key == store.today {
+            Text("journal.remaining \(pending)")
+            VStack(spacing: 12) {
+                Button("journal.carry") { store.settle(key, carry: true); confirming = false }
+                    .padding(5).background(paper.highlight, in: Capsule())
+                Button("journal.keep") { store.settle(key, carry: false); confirming = false }
+                Button("common.cancel") { confirming = false }.foregroundStyle(paper.faint)
+            }
+        }
+        DashedRule(color: paper.faint)
+        HStack(spacing: 12) {
+            if !report.weekly && report.total > 0 && !confirming {
+                if key == store.today && !saved {
                     Button("journal.close") {
                         if pending > 0 { confirming = true } else { store.settle(key, carry: false) }
-                    }.buttonStyle(.borderedProminent)
-                    .confirmationDialog("journal.remaining \(pending)", isPresented: $confirming, titleVisibility: .visible) {
-                        Button("journal.carry") { store.settle(key, carry: true) }
-                        Button("journal.keep") { store.settle(key, carry: false) }
-                        Button("common.cancel", role: .cancel) {}
-                    }
-                } else if key < store.today && pending > 0 {
-                    Button("journal.late") { store.settle(key, carry: true); moved = true }
+                    }.padding(.horizontal, 9).padding(.vertical, 5).background(paper.highlight, in: Capsule())
+                } else if pending > 0 {
+                    Button(key == store.today ? "journal.recarry" : "journal.late") {
+                        store.settle(key, carry: true); moved = true
+                    }.padding(.horizontal, 8).padding(.vertical, 5).background(paper.highlight, in: Capsule())
                 } else {
-                    Label(moved ? "journal.added" : "journal.closed", systemImage: "checkmark.seal").foregroundStyle(.secondary)
+                    Label(moved ? "journal.added" : "journal.closed", systemImage: "checkmark.seal").foregroundStyle(paper.stamp)
                 }
+            } else {
+                Image(systemName: "scissors").foregroundStyle(paper.faint)
             }
-            HStack {
-                Button(copied ? "journal.copied" : "journal.copy") {
-                    if let image = render(ticket) {
+            Spacer(minLength: 2)
+            Group {
+                icon(copied ? "checkmark" : "doc.on.doc", copied ? "journal.copied" : "journal.copy") {
+                    if let image = Exporter.image(store: store, app: app, style: paper) {
                         NSPasteboard.general.clearContents()
                         copied = NSPasteboard.general.writeObjects([image])
                     }
                 }
-                Button("journal.export") {
-                    if let image = render(ticket) { Exporter.saveImage(image, name: "Stub-\(start)-\(report.end)") }
-                }
-                Button("menu.print") { if let image = render(ticket) { Exporter.printImage(image) } }
+                icon("square.and.arrow.down", "journal.export") { Exporter.save(store: store, app: app, style: paper) }
+                icon("printer", "menu.print") { Exporter.print(store: store, app: app, style: paper) }
             }.disabled(report.total == 0)
         }
-        .padding(16).frame(width: 464, height: min(720, ContentView.height - 36))
-        .onChange(of: start) { moved = false; copied = false }
-        .onChange(of: weekly) { moved = false; copied = false }
-        .onChange(of: store.data) { copied = false }
+    }
+}
+
+extension Report {
+    var heading: String {
+        let stamp = start.replacingOccurrences(of: "-", with: ".")
+        return weekly ? "\(stamp) – \(shortDay(end))" : stamp
+    }
+}
+
+extension AppState {
+    func receiptKeys(store: Store) -> [String] {
+        let days = Array(store.slips(through: store.today).keys) + [store.today]
+        return Set(days.map { weekly ? Slip.monday($0) : $0 }).sorted()
     }
 
-    private func render(_ ticket: ReportPaper) -> NSImage? {
-        let renderer = ImageRenderer(content: ticket.padding(12))
-        renderer.scale = 2
-        guard let image = renderer.nsImage else { NSSound.beep(); return nil }
-        return image
+    func ticket(store: Store, style: PaperStyle) -> ReportPaper {
+        let day = selectedSlip ?? store.today
+        let report = Report(start: weekly ? Slip.monday(day) : day, weekly: weekly, slips: store.slips(through: store.today))
+        let current = report.end >= store.today && (weekly || store.data.journal?[day] == nil)
+        return ReportPaper(report: report, style: style, current: current)
     }
 }
 
@@ -108,9 +170,18 @@ struct ReportPaper: View {
         VStack(spacing: 12) {
             Image(systemName: report.weekly ? "calendar" : "list.clipboard").font(.title3)
             Text(report.weekly ? "journal.weekly" : "journal.daily").tracking(3)
-            Text(verbatim: report.weekly ? "\(report.start) – \(shortDay(report.end))" : report.start)
+            Text(verbatim: report.heading)
                 .font(.receipt(report.weekly ? 22 : 30, .bold))
                 .background(alignment: .bottom) { style.highlight.frame(height: 10) }
+            contents
+        }
+        .padding(26).frame(width: 380).fixedSize(horizontal: false, vertical: true)
+        .background(style.paper).overlay { PaperTextureView(style: style).allowsHitTesting(false) }
+        .clipShape(Serrated()).environment(\.colorScheme, .light)
+    }
+
+    var contents: some View {
+        VStack(spacing: 12) {
             Text(current ? "journal.live" : "journal.closed").foregroundStyle(style.faint)
             if report.weekly {
                 HStack(alignment: .bottom, spacing: 9) {
@@ -157,8 +228,5 @@ struct ReportPaper: View {
             Text("receipt.motto").tracking(3).font(.receipt(9)).foregroundStyle(style.faint)
         }
         .font(.receipt(12)).foregroundStyle(style.ink)
-        .padding(26).frame(width: 380).fixedSize(horizontal: false, vertical: true)
-        .background(style.paper).overlay { PaperTextureView(style: style).allowsHitTesting(false) }
-        .clipShape(Serrated()).environment(\.colorScheme, .light)
     }
 }

@@ -119,3 +119,40 @@ extension JournalTests {
         XCTAssertEqual(again.widgetSnapshot().days[monday]?.titles, ["b"])
     }
 }
+
+extension JournalTests {
+    func testBoxNavigationLeavesOriginalScopeIntact() {
+        let now = dayFromKey(monday)!
+        let store = Store(url: nil, now: { now })
+        let older = addDays(monday, -9)
+        store.add("first", to: Target(date: older))
+        store.add("second", to: Target(date: monday))
+        let app = AppState()
+        app.scope = .inbox
+        app.showBox = true
+        app.navigate(-1, store: store)
+        XCTAssertEqual(app.selectedSlip, older)
+        app.weekly = true
+        XCTAssertEqual(app.ticket(store: store, style: .thermal).report.start, Slip.monday(older))
+        app.navigate(1, store: store)
+        XCTAssertEqual(app.selectedSlip, monday)
+        app.showBox = false
+        XCTAssertNil(app.selectedSlip)
+        XCTAssertFalse(app.weekly)
+        XCTAssertEqual(app.scope, .inbox)
+    }
+}
+
+extension JournalTests {
+    func testSlipRespectsPartBeforeManualPosition() {
+        let now = dayFromKey(monday)!
+        let store = Store(url: nil, now: { now })
+        for line in ["9:00 first", "14:00 second", "21:00 third"] {
+            store.add(line, to: Target(date: monday))
+        }
+        let tasks = store.day(monday)
+        store.reorder(tasks[2].id, in: .day(monday), target: Target(date: monday, part: .afternoon), before: tasks[1].id)
+        let slip = store.slips(through: monday)[monday]
+        XCTAssertEqual(slip?.lines.map(\.title), ["first", "third", "second"])
+    }
+}

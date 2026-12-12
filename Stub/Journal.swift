@@ -36,7 +36,11 @@ extension Store {
             }
         }
         for (key, group) in groups {
-            let lines = group.sorted(by: Store.byTime).map {
+            // A manual position is meaningful only within its time-of-day section.
+            let ordered = Part.allCases.flatMap { part in
+                group.filter { $0.part == part }.sorted(by: Store.byTime)
+            }
+            let lines = ordered.map {
                 Slip.Line(id: $0.id, title: $0.title, time: $0.minutes, finished: $0.doneAt.map(dayKey) == key)
             }
             result[key] = Slip(day: key, lines: lines)

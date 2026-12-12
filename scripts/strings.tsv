@@ -161,3 +161,4 @@ widget.empty	今天还没安排任务	Nothing planned today
 journal.carried	已结转	Carried forward
 journal.recarry	将剩余任务移到明天	Move remaining to tomorrow
 journal.carriedcount %lld	已结转 %lld 件	%lld carried forward
+journal.back	返回小票	Back to receipt
