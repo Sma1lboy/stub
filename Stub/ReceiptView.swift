@@ -920,8 +920,17 @@ private struct AddRow: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Spacer().frame(width: 38)
-                Image(systemName: "plus").font(.system(size: 8, weight: .bold)).foregroundStyle(style.faint)
-                    .frame(width: 18)
+                Button {
+                    if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { focus.wrappedValue = id }
+                    else { submit() }
+                } label: {
+                    Image(systemName: "plus").font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(text.isEmpty ? style.faint : style.ink)
+                        .frame(width: 18, height: 18)
+                        .background(text.isEmpty ? Color.clear : style.highlight, in: Circle())
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help(Text("menu.new")).accessibilityLabel(Text("menu.new"))
                 TextField("", text: $text, prompt: Text("add.prompt").foregroundStyle(style.faint))
                     .textFieldStyle(.plain).font(.receipt(12))
                     .focused(focus, equals: id)
