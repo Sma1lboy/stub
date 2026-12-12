@@ -1,4 +1,5 @@
 import SwiftUI
+import ServiceManagement
 import Combine
 
 struct WindowLevel: NSViewRepresentable {
@@ -33,8 +34,9 @@ extension Store {
             NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
         ]
         dayObserver = Publishers.MergeMany(events).receive(on: RunLoop.main).sink { event in
+            let previous = store.today
             store.refreshDay()
-            store.syncWidget()
+            if previous != store.today || event.name == NSWorkspace.didWakeNotification { store.syncWidget() }
             if !demo && (event.name == .NSSystemTimeZoneDidChange || event.name == NSWorkspace.didWakeNotification) {
                 Notifier.sync(store.items)
             }
@@ -43,8 +45,6 @@ extension Store {
     }()
     private static var dayObserver: AnyCancellable?
 }
-
-import ServiceManagement
 
 /// The system is the source of truth, including changes made outside Stub.
 struct LaunchSetting: View {
