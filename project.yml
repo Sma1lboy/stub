@@ -2,7 +2,7 @@ name: Stub
 options:
   bundleIdPrefix: me.sma1lboy
   deploymentTarget:
-    macOS: "15.0"
+    macOS: "14.0"
   developmentLanguage: zh-Hans
 settings:
   base:

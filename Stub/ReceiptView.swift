@@ -518,7 +518,7 @@ private struct SectionBlock: View {
                 .font(.system(size: cuttable ? 11 : 8, weight: cuttable ? .semibold : .regular))
                 .foregroundStyle(cuttable && (complete || cut > 0) ? style.ink : style.faint)
                 .scaleEffect(cut > 0 ? 1.2 : 1)
-                .symbolEffect(.wiggle.byLayer, options: .repeat(.periodic(delay: 1.6)), isActive: complete && cut == 0)
+                .scissorsHint(active: complete && cut == 0)
                 .frame(width: 18, height: 18).contentShape(.rect)
                 .offset(x: cut)
                 .gesture(cuttable ? cutDrag : nil)
@@ -537,6 +537,16 @@ private struct SectionBlock: View {
         .frame(height: 18)
         .padding(.leading, 2) // the perforation runs edge to edge; the scissors sit on the paper's left edge
         .animation(.spring(response: 0.3), value: complete)
+    }
+}
+
+private extension View {
+    @ViewBuilder func scissorsHint(active: Bool) -> some View {
+        if #available(macOS 15, *), !demoSonoma {
+            symbolEffect(.wiggle.byLayer, options: .repeat(.periodic(delay: 1.6)), isActive: active)
+        } else {
+            self
+        }
     }
 }
 
