@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 final class AppState {
     var scope: Scope = .day(dayKey(.now))
     var query = ""
+    var showBox = false
     /// ⌘N: bumped to ask the visible receipt to focus its add row.
     var addRequest: UUID?
     /// ⇧⌘N: bumped to ask the window to show the new-list prompt.
@@ -63,14 +64,21 @@ private enum SonomaReceipt: ReceiptWindow {
 
 private struct StubApp<Receipt: ReceiptWindow>: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-    @State private var store = CommandLine.arguments.contains("-demo") ? Store.demo() : Store()
+    @State private var store = Store.running
     @State private var app = AppState()
     @AppStorage("paper") private var paper = PaperStyle.thermal
     @AppStorage("menuBar") private var menuBar = true
 
+    @AppStorage("pinned") private var pinned = false
+    @AppStorage("progress") private var progress = true
+    @Environment(\.openWindow) private var openWindow
+
     var body: some Scene {
         Receipt.make().environment(store).environment(app)
         .windowResizability(.contentSize)
+        .onChange(of: store.today) { old, key in
+            if app.scope == .day(old) { app.scope = .day(key) }
+        }
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("update.menu") { Updates.updater.checkForUpdates() }
@@ -84,6 +92,11 @@ private struct StubApp<Receipt: ReceiptWindow>: App {
                 Button("scope.today") { go(.day(dayKey(.now))) }.keyboardShortcut("2")
                 Button("scope.upcoming") { go(.upcoming) }.keyboardShortcut("3")
                 Button("scope.logbook") { go(.logbook) }.keyboardShortcut("4")
+                Button("journal.title") {
+                    openWindow(id: "main")
+                    app.showBox = true
+                }
+                Toggle("window.pin", isOn: $pinned)
                 Button("scope.search") { go(.search) }.keyboardShortcut("f")
                 if !store.lists.isEmpty {
                     Divider()
@@ -113,6 +126,10 @@ private struct StubApp<Receipt: ReceiptWindow>: App {
             MenuBarReceipt().environment(store).environment(app)
         } label: {
             Image(systemName: "receipt")
+            if progress {
+                let tasks = store.day(store.today)
+                if !tasks.isEmpty { Text(verbatim: "\(tasks.filter(\.isDone).count)/\(tasks.count)") }
+            }
         }
         .menuBarExtraStyle(.window)
     }
@@ -134,7 +151,7 @@ struct ContentView: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @AppStorage("paper") private var paper = PaperStyle.thermal
     @State private var showRecovered = false
-    @State private var today = dayKey(.now)
+    @AppStorage("pinned") private var pinned = false
     @State private var listPrompt: ListPrompt?
     @State private var listName = ""
     @State private var confirmDelete: TodoList?
@@ -148,7 +165,15 @@ struct ContentView: View {
 
     /// Borderless and headless: the window itself is invisible — only the paper shows, torn at both ends.
     /// Fully transparent areas let clicks through to whatever is behind.
-    var body: some View { dialogs(lifecycle(main)) }
+    var body: some View {
+        @Bindable var state = app
+        dialogs(lifecycle(main))
+            .background(WindowLevel(pinned: pinned))
+            .sheet(isPresented: $state.showBox) { ReceiptBox().environment(store) }
+            .overlay(alignment: .bottom) {
+                if store.saveFailed { Button("journal.retry") { store.saveNow() }.padding() }
+            }
+    }
 
     private var main: some View {
         VStack(spacing: 0) {
@@ -193,11 +218,7 @@ struct ContentView: View {
             if case .list(let id) = app.scope, !lists.contains(where: { $0.id == id }) { app.goToday() }
         }
         .onChange(of: app.newListRequest) { listName = ""; listPrompt = .new }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
-            // Midnight rolled over: follow it if the user was looking at "today".
-            if app.scope == .day(today) { withAnimation { app.goToday() } }
-            today = dayKey(.now)
-        }
+
     }
 
     private func dialogs(_ v: some View) -> some View {
@@ -277,6 +298,9 @@ struct ContentView: View {
                 tab(.search, "scope.search")
                 Spacer(minLength: 4)
             }
+            slotButton("archivebox", "journal.title") { app.showBox = true }
+            slotButton(pinned ? "pin.fill" : "pin", pinned ? "window.unpin" : "window.pin") { pinned.toggle() }
+                .opacity(hovering || pinned ? 1 : 0.55)
             Group {
                 SettingsLink { Image(systemName: "gearshape").font(.system(size: 11)) }
                     .buttonStyle(.plain).help(Text("slot.settings"))
@@ -353,6 +377,7 @@ struct SettingsView: View {
     @AppStorage("paper") private var paper = PaperStyle.thermal
     @AppStorage("sounds") private var sounds = true
     @AppStorage("menuBar") private var menuBar = true
+    @AppStorage("progress") private var progress = true
     @AppStorage("reminders") private var reminders = true
 
     var body: some View {
@@ -361,16 +386,17 @@ struct SettingsView: View {
                 ForEach(PaperStyle.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
+            LaunchSetting()
             Toggle("settings.sounds", isOn: $sounds)
             Toggle("settings.menubar", isOn: $menuBar)
+            if menuBar { Toggle("settings.progress", isOn: $progress) }
             Toggle("settings.reminders", isOn: $reminders)
                 .onChange(of: reminders) { Notifier.sync(store.items) }
             UpdateSection()
             FeedbackSection()
         }
         .formStyle(.grouped)
-        .frame(width: 380)
-        .fixedSize()
+        .frame(width: 380, height: min(630, ContentView.height - 48))
     }
 }
 
@@ -390,12 +416,16 @@ enum Exporter {
     }
 
     static func save(store: Store, app: AppState, style: PaperStyle) {
-        guard let img = image(store: store, app: app, style: style),
-              let tiff = img.tiffRepresentation,
+        guard let img = image(store: store, app: app, style: style) else { return NSSound.beep() }
+        saveImage(img, name: "Stub-\(dayKey(app.date))")
+    }
+
+    static func saveImage(_ img: NSImage, name: String) {
+        guard let tiff = img.tiffRepresentation,
               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return NSSound.beep() }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
-        panel.nameFieldStringValue = "Stub-\(dayKey(app.date)).png"
+        panel.nameFieldStringValue = name + ".png"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do { try png.write(to: url) } catch { NSAlert(error: error).runModal() }
     }
@@ -409,6 +439,10 @@ enum Exporter {
 
     static func print(store: Store, app: AppState, style: PaperStyle) {
         guard let img = image(store: store, app: app, style: style) else { return NSSound.beep() }
+        printImage(img)
+    }
+
+    static func printImage(_ img: NSImage) {
         let view = NSImageView(frame: NSRect(origin: .zero, size: img.size))
         view.image = img
         let info = NSPrintInfo.shared.copy() as! NSPrintInfo

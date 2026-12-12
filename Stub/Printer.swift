@@ -53,15 +53,15 @@ struct MenuBarReceipt: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("paper") private var paper = PaperStyle.thermal
     @State private var printed = false
-    @State private var today = Date.now
+    @Environment(Store.self) private var store
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 ZStack(alignment: .top) {
                     if printed {
-                        ReceiptView(scope: .day(dayKey(today)), style: paper)
-                            .id(dayKey(today))
+                        ReceiptView(scope: .day(store.today), style: paper)
+                            .id(store.today)
                             .transition(reduceMotion ? .opacity : .printOut)
                     }
                 }
@@ -85,7 +85,7 @@ struct MenuBarReceipt: View {
         .frame(width: 430, height: 620)
         .background(GridBackground())
         .onAppear {
-            today = .now
+            store.refreshDay()
             guard !printed else { return }
             if !reduceMotion { Sound.shared.play(.print) }
             withAnimation { printed = true }

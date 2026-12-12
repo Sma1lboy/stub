@@ -100,7 +100,7 @@ struct ReceiptView: View {
     @State private var gaps: [CGRect] = []
     @State private var shake = 0.0
 
-    private var today: String { dayKey(.now) }
+    private var today: String { store.today }
     private var dayKeyValue: String? { if case .day(let k) = scope { k } else { nil } }
 
     private var blocks: [Block] {
@@ -386,6 +386,7 @@ struct ReceiptView: View {
 // MARK: Section
 
 private struct SectionBlock: View {
+    @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(Store.self) private var store
     var block: Block
     var scope: Scope
@@ -401,6 +402,9 @@ private struct SectionBlock: View {
     @State private var ruleWidth: CGFloat = 300
 
     private var items: [TodoItem] { block.items }
+    private var insertion: AnyTransition {
+        reduce ? .opacity : .modifier(active: LineFeed(progress: 0), identity: LineFeed(progress: 1))
+    }
     private var complete: Bool { block.tear != nil && !items.isEmpty && items.allSatisfy(\.isDone) }
     private let threshold: CGFloat = 90
 
@@ -430,8 +434,10 @@ private struct SectionBlock: View {
             .accessibilityElement(children: .combine)
 
             ForEach(items) { item in
-                TaskRow(item: item, scope: scope, style: style, interactive: interactive, showDate: block.showDate, overdue: block.overdue)
-                    .transition(.asymmetric(insertion: .push(from: .top).combined(with: .opacity), removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .leading))))
+                TaskRow(item: item, scope: scope, style: style, interactive: interactive,
+                        showDate: block.showDate, overdue: block.overdue, target: block.add, siblings: items)
+                    .insertionPoint(interactive ? block.add : nil, before: item.id, scope: scope)
+                    .transition(.asymmetric(insertion: insertion, removal: .opacity))
             }
             if hint && interactive {
                 Text("hint.empty").font(.receipt(10)).foregroundStyle(style.faint).italic()
@@ -439,6 +445,7 @@ private struct SectionBlock: View {
             }
             if interactive, let target = block.add {
                 AddRow(id: block.id, target: target, scope: scope, style: style, focus: addFocus)
+                    .insertionPoint(target, before: nil, scope: scope)
             }
         }
         .padding(.horizontal, 26).padding(.top, 14).padding(.bottom, 10)
@@ -697,6 +704,8 @@ private struct TaskRow: View {
     var interactive: Bool
     var showDate: Bool
     var overdue: Bool
+    var target: Target?
+    var siblings: [TodoItem]
 
     @State private var hovering = false
     @State private var editing = false
@@ -737,6 +746,11 @@ private struct TaskRow: View {
             }
         }
         .padding(.vertical, 2).padding(.horizontal, 6)
+        .overlay(alignment: .leading) {
+            if interactive && !editing && target != nil {
+                RowGrip(item: item).foregroundStyle(style.ink.opacity(hovering ? 0.8 : 0.25)).offset(x: -16)
+            }
+        }
         .background(style.ink.opacity(hovering && interactive ? 0.05 : 0), in: .rect(cornerRadius: 4))
         .padding(.horizontal, -6)
         .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hovering = h } }
@@ -811,6 +825,15 @@ private struct TaskRow: View {
         Button(item.isDone ? "row.undone" : "row.done", action: toggle)
         Button("row.edit", action: beginEdit)
         Button("row.detail") { showDetail = true }
+        if let target, let index = siblings.firstIndex(where: { $0.id == item.id }) {
+            Button("row.earlier") {
+                if index > 0 { store.reorder(item.id, in: scope, target: target, before: siblings[index - 1].id) }
+            }.disabled(index == 0)
+            Button("row.later") {
+                let after = siblings.dropFirst(index + 2).first?.id
+                store.reorder(item.id, in: scope, target: target, before: after)
+            }.disabled(index + 1 == siblings.count)
+        }
         Divider()
         Menu("row.date") {
             Button("day.today") { move(today) }
@@ -859,6 +882,7 @@ private struct TaskRow: View {
 }
 
 private struct AddRow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(Store.self) private var store
     var id: String
     var target: Target
@@ -894,9 +918,9 @@ private struct AddRow: View {
     private func submit() {
         guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { focus.wrappedValue = nil; return }
         var added: TodoItem?
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { added = store.add(text, to: target) }
+        withAnimation(reduce ? .easeOut(duration: 0.12) : .easeOut(duration: 0.28)) { added = store.add(text, to: target) }
         guard let added else { return withAnimation(.linear(duration: 0.3)) { rejected += 1 } }
-        Sound.shared.play(.tick)
+        if !reduce { Sound.shared.play(.line) }
         text = ""
         // The line said a different day or list than this section: say where it went, since it won't show up here.
         if added.date != target.date || added.list != target.list {
