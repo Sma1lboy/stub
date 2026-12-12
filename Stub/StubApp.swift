@@ -169,6 +169,12 @@ struct ContentView: View {
         @Bindable var state = app
         dialogs(lifecycle(main))
             .background(WindowLevel(pinned: pinned))
+            .onOpenURL { url in
+                guard url.scheme == "stub-receipt", url.host == "today" else { return }
+                store.refreshDay()
+                app.showBox = false
+                app.goToday()
+            }
             .sheet(isPresented: $state.showBox) { ReceiptBox().environment(store) }
             .overlay(alignment: .bottom) {
                 if store.saveFailed { Button("journal.retry") { store.saveNow() }.padding() }

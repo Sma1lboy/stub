@@ -24,6 +24,7 @@ extension Store {
     static let running: Store = {
         let demo = CommandLine.arguments.contains("-demo")
         let store = demo ? Store.demo() : Store()
+        store.syncWidget()
         let notifications = NotificationCenter.default
         let events = [
             notifications.publisher(for: .NSCalendarDayChanged),
@@ -33,6 +34,7 @@ extension Store {
         ]
         dayObserver = Publishers.MergeMany(events).receive(on: RunLoop.main).sink { event in
             store.refreshDay()
+            store.syncWidget()
             if !demo && (event.name == .NSSystemTimeZoneDidChange || event.name == NSWorkspace.didWakeNotification) {
                 Notifier.sync(store.items)
             }

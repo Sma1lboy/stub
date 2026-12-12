@@ -7,7 +7,7 @@ Stub is a native macOS to-do app (SwiftUI, macOS 14+) drawn as a paper receipt. 
 A change lands on `main` only when all of these pass on its branch:
 
 - `python3 scripts/gen-strings.py && python3 scripts/check-i18n.py` (and the catalog diff is clean).
-- `xcodebuild -project Stub.xcodeproj -scheme Stub -derivedDataPath build test` — all tests pass. If the test host hangs before connecting (sandbox init), add `PRODUCT_BUNDLE_IDENTIFIER=me.sma1lboy.stub.ci`, as CI does; say so in the PR.
+- `xcodebuild -project Stub.xcodeproj -scheme Stub -derivedDataPath build test` — all tests pass. If the test host hangs before connecting (sandbox init), add `STUB_APP_ID=me.sma1lboy.stub.ci`, as CI does; say so in the PR.
 - `node --test relay/worker.test.mjs` when `relay/` changed.
 - `./scripts/build.sh` produces a signed `dist/Stub.app`.
 - UI or motion changes: a screenshot of the real app (launch with `-demo`) in the PR. Render tests don't count as visual proof.

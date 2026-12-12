@@ -437,6 +437,7 @@ final class Store {
         do {
             try JSONEncoder.stub.encode(data).write(to: url, options: .atomic)
             saveFailed = false
+            if url == Self.defaultURL { syncWidget() }
         } catch {
             saveFailed = true
             NSLog("Stub: save failed: \(error)")
