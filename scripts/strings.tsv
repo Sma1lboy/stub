@@ -124,3 +124,41 @@ feedback.failed	没发出去	Couldn't send
 feedback.github	去 GitHub 提交（图片会先复制好，到页面里 ⌘V 粘贴）	Submit on GitHub (the image is copied first; paste it with ⌘V)
 update.title	更新	Updates
 feedback.received	已收到，谢谢	Received, thanks
+undo.settle	结账	Close receipt
+window.pin	窗口置顶	Keep window on top
+window.unpin	取消置顶	Stop keeping on top
+journal.title	票据盒	Receipt box
+journal.daily	每日小票	Daily
+journal.weekly	每周小票	Weekly
+journal.close	今日结账	Close today
+journal.closed	已结账	Closed
+journal.carry	结账并移到明天	Close and move to tomorrow
+journal.keep	结账，保留原日期	Close and keep dates
+journal.late	将剩余任务移到今天	Move remaining to today
+journal.remaining %lld	剩余 %lld 件，保留原时间和重复规则。	%lld remaining. Times and repeat rules stay the same.
+journal.empty	这一天没有记录	No entries for this day
+journal.week	周一至周日 · 结转任务只计一次	Mon–Sun · Carried tasks count once
+journal.previous	上一张	Previous receipt
+journal.next	下一张	Next receipt
+journal.live	进行中	In progress
+journal.export	存为图片…	Save image…
+journal.copy	拷贝图片	Copy image
+journal.copied	已拷贝	Copied
+journal.return	返回今天	Back to today
+journal.history	按完成日记录，含收集箱和逾期任务	Includes Inbox and late tasks on the day completed
+journal.added	已移到今天	Moved to today
+journal.retry	保存失败，点此重试	Save failed. Click to retry
+row.drag	拖动排序，跨时段时保留提醒时间	Drag to reorder. Moving between sections keeps the reminder time.
+row.earlier	上移一行	Move up
+row.later	下移一行	Move down
+settings.progress	菜单栏显示今日进度	Show today’s progress in menu bar
+settings.login	登录时打开 Stub	Open Stub at login
+settings.approve	在系统设置中允许登录项	Approve in System Settings
+widget.title	今日小票	Today’s receipt
+widget.description	查看今日进度和待办事项。点击打开今天的小票。	See today’s progress and tasks. Click to open today’s receipt.
+widget.start	打开 Stub 同步小票	Open Stub to sync
+widget.empty	今天还没安排任务	Nothing planned today
+journal.carried	已结转	Carried forward
+journal.recarry	将剩余任务移到明天	Move remaining to tomorrow
+journal.carriedcount %lld	已结转 %lld 件	%lld carried forward
+journal.back	返回小票	Back to receipt

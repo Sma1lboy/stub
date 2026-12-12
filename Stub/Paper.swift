@@ -171,6 +171,10 @@ final class Sound {
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     private let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
+    private lazy var feed = make(0.24) { t, _ in
+        let pulse = (t * 42).truncatingRemainder(dividingBy: 1) < 0.5 ? 1.0 : 0.2
+        return sin(t * 2 * .pi * 235) * pulse * min(1, t * 80, (0.24 - t) * 28) * 0.09
+    }
     private lazy var tick = make(0.035) { t, _ in sin(2 * .pi * 2400 * t) * exp(-t * 160) * 0.35 }
     private lazy var tearBuf = make(0.55) { t, r in
         // Bursty high-passed noise: paper fibres snapping.
@@ -214,14 +218,14 @@ final class Sound {
         return buf
     }
 
-    enum Kind { case tick, tear, stamp, print }
+    enum Kind { case tick, tear, stamp, print, line }
 
     func play(_ kind: Kind) {
         guard UserDefaults.standard.object(forKey: "sounds") as? Bool ?? true else { return }
         queue.async { [self] in
             if !engine.isRunning { try? engine.start() }
             guard engine.isRunning else { return }
-            let buf = switch kind { case .tick: tick; case .tear: tearBuf; case .stamp: thump; case .print: whir }
+            let buf = switch kind { case .tick: tick; case .tear: tearBuf; case .stamp: thump; case .print: whir; case .line: feed }
             player.scheduleBuffer(buf, at: nil, options: .interrupts)
             player.play()
         }

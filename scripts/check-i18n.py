@@ -2,7 +2,7 @@
 import json, re, pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
 cat = json.loads((root / "Stub/Localizable.xcstrings").read_text())["strings"]
-src = "\n".join(p.read_text() for p in (root / "Stub").glob("*.swift"))
+src = "\n".join(p.read_text() for directory in ("Stub", "Widget") for p in (root / directory).glob("*.swift"))
 # Keys are dotted lowercase literals; interpolations become format specifiers in the catalog.
 namespaces = {k.split(".")[0] for k in cat if "." in k}
 used = set()

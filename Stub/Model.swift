@@ -35,6 +35,9 @@ struct TodoItem: Codable, Identifiable, Equatable {
     var created = Date()
     /// For a repeating task that was checked off: the copy that check created, so un-checking can take it back.
     var spawned: UUID?
+    var position: Int?
+    var listPosition: Int?
+    var upcomingPosition: Int?
 
     var isDone: Bool { doneAt != nil }
     /// Text shown when editing inline — round-trips through `parseEntry` (date, list and repeat are kept as they are).
@@ -49,6 +52,7 @@ struct TodoList: Codable, Identifiable, Equatable, Hashable {
 /// Everything on disk, as one value: undo snapshots and saves are whole-value.
 struct Archive: Codable, Equatable {
     var version = 2
+    var journal: [String: Slip]?
     var items: [TodoItem] = []
     var lists: [TodoList] = []
     /// Sections the user tore off a day's receipt, per day key.
@@ -69,11 +73,11 @@ func clock(_ date: Date) -> String {
 }
 
 /// Fixed Gregorian calendar so keys don't change with the user's calendar setting (Japanese era, Buddhist…).
-let gregorian: Calendar = {
+var gregorian: Calendar {
     var c = Calendar(identifier: .gregorian)
     c.timeZone = .current
     return c
-}()
+}
 
 func dayFromKey(_ key: String) -> Date? {
     let p = key.split(separator: "-").compactMap { Int($0) }
@@ -98,11 +102,17 @@ final class Store {
     @ObservationIgnored var undoManager: UndoManager?
     @ObservationIgnored private let url: URL?
 
+    private(set) var today: String
+    private(set) var saveFailed = false
+    @ObservationIgnored private let now: () -> Date
+
     var items: [TodoItem] { data.items }
     var lists: [TodoList] { data.lists }
 
     /// `url == nil` → in-memory (tests, previews).
-    init(url: URL? = Store.defaultURL) {
+    init(url: URL? = Store.defaultURL, now: @escaping () -> Date = { .now }) {
+        self.now = now
+        self.today = dayKey(now())
         self.url = url
         guard let url, FileManager.default.fileExists(atPath: url.path) else { return }
         do {
@@ -121,6 +131,7 @@ final class Store {
             try? FileManager.default.moveItem(at: url, to: backup)
             recoveredFile = backup
         }
+        refreshDay(force: true)
         Notifier.sync(data.items)
     }
 
@@ -138,6 +149,11 @@ final class Store {
     func torn(_ key: String) -> Set<Part> { data.torn[key] ?? [] }
 
     static func byTime(_ a: TodoItem, _ b: TodoItem) -> Bool {
+        if a.position != b.position { return (a.position ?? .max) < (b.position ?? .max) }
+        return chronological(a, b)
+    }
+
+    private static func chronological(_ a: TodoItem, _ b: TodoItem) -> Bool {
         switch (a.minutes, b.minutes) {
         case let (x?, y?) where x != y: x < y
         case (_?, nil): true
@@ -146,12 +162,20 @@ final class Store {
         }
     }
 
+    private static func sortedBy(_ key: KeyPath<TodoItem, Int?>) -> (TodoItem, TodoItem) -> Bool {
+        { a, b in
+            if a.date != b.date { return (a.date ?? "") < (b.date ?? "") }
+            let first = a[keyPath: key] ?? .max, second = b[keyPath: key] ?? .max
+            return first == second ? chronological(a, b) : first < second
+        }
+    }
+
     static func byDate(_ a: TodoItem, _ b: TodoItem) -> Bool {
         a.date != b.date ? (a.date ?? "") < (b.date ?? "") : byTime(a, b)
     }
 
     /// Done items stay on undated views until the day they were done ends, so a check doesn't make a line vanish.
-    private func visible(_ i: TodoItem) -> Bool { !i.isDone || i.doneAt.map(Calendar.current.isDateInToday) == true }
+    private func visible(_ i: TodoItem) -> Bool { !i.isDone || i.doneAt.map(dayKey) == today }
 
     func day(_ key: String) -> [TodoItem] { data.items.filter { $0.date == key } }
     func day(_ key: String, _ part: Part) -> [TodoItem] { day(key).filter { $0.part == part }.sorted(by: Self.byTime) }
@@ -161,13 +185,13 @@ final class Store {
         data.items.filter { !$0.isDone && ($0.date.map { $0 < key } ?? false) }.sorted(by: Self.byDate)
     }
 
-    var inbox: [TodoItem] { data.items.filter { $0.date == nil && $0.list == nil && visible($0) }.sorted { $0.created < $1.created } }
+    var inbox: [TodoItem] { data.items.filter { $0.date == nil && $0.list == nil && visible($0) }.sorted { ($0.position ?? .max, $0.created) < ($1.position ?? .max, $1.created) } }
 
     func upcoming(after key: String) -> [TodoItem] {
-        data.items.filter { !$0.isDone && ($0.date.map { $0 > key } ?? false) }.sorted(by: Self.byDate)
+        data.items.filter { !$0.isDone && ($0.date.map { $0 > key } ?? false) }.sorted(by: Self.sortedBy(\.upcomingPosition))
     }
 
-    func items(in list: UUID) -> [TodoItem] { data.items.filter { $0.list == list && visible($0) }.sorted(by: Self.byDate) }
+    func items(in list: UUID) -> [TodoItem] { data.items.filter { $0.list == list && visible($0) }.sorted(by: Self.sortedBy(\.listPosition)) }
 
     var logbook: [TodoItem] { data.items.filter(\.isDone).sorted { $0.doneAt! > $1.doneAt! } }
 
@@ -185,11 +209,23 @@ final class Store {
 
     // MARK: Writing — every change goes through `mutate` so it's undoable and saved.
 
-    private func mutate(_ actionKey: String.LocalizationValue, _ body: () -> Void) {
+    private func mutate(_ actionKey: String.LocalizationValue, automatic: Bool = false, _ body: () -> Void) {
+        if !automatic { refreshDay() }
         let before = data
         body()
         guard data != before else { return }
-        registerUndo(restoring: before, name: String(localized: actionKey))
+        // A close before bedtime is provisional. Keep carried lines, but include
+        // later additions and corrections until the local date changes.
+        if !automatic, let closed = data.journal?[today] {
+            data.journal?[today] = nil
+            let updated = slips(through: today)[today]?.lines ?? []
+            var fresh = Dictionary(uniqueKeysWithValues: updated.map { ($0.id, $0) })
+            let retained = closed.lines.compactMap { line in
+                fresh.removeValue(forKey: line.id) ?? (line.carried == true ? line : nil)
+            }
+            data.journal?[today] = Slip(day: today, lines: retained + updated.filter { fresh[$0.id] != nil })
+        }
+        if !automatic { registerUndo(restoring: before, name: String(localized: actionKey)) }
         saveNow()
     }
 
@@ -205,7 +241,15 @@ final class Store {
 
     private func change(_ id: UUID, _ f: (inout TodoItem) -> Void) {
         guard let i = data.items.firstIndex(where: { $0.id == id }) else { return }
+        let old = data.items[i]
         f(&data.items[i])
+        if old.date != data.items[i].date || old.list != data.items[i].list {
+            data.items[i].listPosition = nil
+        }
+        if old.date != data.items[i].date { data.items[i].upcomingPosition = nil }
+        if old.date != data.items[i].date || old.part != data.items[i].part || (old.date == nil && old.list != data.items[i].list) {
+            data.items[i].position = nil
+        }
         if let d = data.items[i].date { data.torn[d]?.remove(data.items[i].part) } // a changed line re-opens its torn section
     }
 
@@ -234,13 +278,14 @@ final class Store {
                 if let s = data.items[i].spawned { data.items.removeAll { $0.id == s && !$0.isDone } }
                 data.items[i].spawned = nil
             } else {
-                data.items[i].doneAt = .now
+                data.items[i].doneAt = today
                 if let r = data.items[i].repeats {
                     var next = data.items[i]
-                    next.id = UUID(); next.created = .now; next.doneAt = nil; next.spawned = nil
+                    next.id = UUID(); next.created = .now; next.doneAt = nil; next.spawned = nil; next.position = nil; next.listPosition = nil; next.upcomingPosition = nil
                     next.date = r.next(after: data.items[i].date ?? dayKey(today), today: today)
                     data.items[i].spawned = next.id
                     data.items.append(next)
+                    if let key = next.date { data.torn[key]?.remove(next.part) }
                 }
             }
     }
@@ -322,13 +367,90 @@ final class Store {
         }
     }
 
+    /// Archive only populated dates. No loop over missed days, even after a long shutdown.
+    func refreshDay(force: Bool = false) {
+        let key = dayKey(now())
+        guard force || key != today else { return }
+        if key != today {
+            // An undo snapshot from yesterday must not erase newly sealed receipts.
+            undoManager?.removeAllActions(withTarget: self)
+            today = key
+        }
+        let past = slips(through: addDays(key, -1))
+        guard past.keys.contains(where: { data.journal?[$0] == nil }) else { return }
+        mutate("undo.settle", automatic: true) {
+            data.journal = (data.journal ?? [:]).merging(past) { saved, _ in saved }
+        }
+    }
+
+    /// Close and carry is one transaction. Re-check the live IDs to avoid moving a rescheduled task.
+    func settle(_ day: String, carry: Bool) {
+        refreshDay()
+        guard day <= today, let slip = slips(through: today)[day], !slip.lines.isEmpty else { return }
+        let ids = carry ? pending(on: slip) : []
+        let destination = day == today ? addDays(today, 1) : today
+        mutate("undo.settle") {
+            let moving = Set(ids)
+            let lines = slip.lines.map { original in
+                var line = original
+                if day == today && moving.contains(line.id) { line.carried = true }
+                return line
+            }
+            if data.journal == nil { data.journal = [:] }
+            if day == today || data.journal?[day] == nil {
+                data.journal?[day] = Slip(day: day, lines: lines)
+            }
+            for id in ids { change(id) { $0.date = destination } }
+        }
+    }
+
+    /// Manual order is local to a date. Preserve reminder times when moving between sections.
+    func reorder(_ id: UUID, in scope: Scope, target: Target, before anchor: UUID?) {
+        guard let source = item(id), anchor != id else { return }
+        var group: [TodoItem]
+        var part = source.part
+        var field = \TodoItem.position
+        switch scope {
+        case .day(let key):
+            guard target.date == key, source.date == key else { return }
+            part = target.part
+            group = day(key, part)
+        case .inbox:
+            guard inbox.contains(where: { $0.id == id }) else { return }
+            group = inbox
+        case .list(let list):
+            guard source.list == list, source.date == target.date else { return }
+            field = \TodoItem.listPosition
+            group = items(in: list).filter { $0.date == target.date }
+        case .upcoming:
+            guard source.date == target.date, let key = target.date, key > today, !source.isDone else { return }
+            field = \TodoItem.upcomingPosition
+            group = upcoming(after: today).filter { $0.date == key }
+        default: return
+        }
+        var order = group.map(\.id).filter { $0 != id }
+        if let anchor, !order.contains(anchor) { return }
+        order.insert(id, at: anchor.flatMap { order.firstIndex(of: $0) } ?? order.count)
+        guard order != group.map(\.id) else { return }
+        let positions = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
+        mutate("undo.move") {
+            change(id) { $0.part = part }
+            for i in data.items.indices {
+                if let n = positions[data.items[i].id] { data.items[i][keyPath: field] = n }
+            }
+        }
+    }
+
     // MARK: Persistence
 
     func saveNow() {
         guard let url else { return }
         do {
             try JSONEncoder.stub.encode(data).write(to: url, options: .atomic)
+            saveFailed = false
+            if url == Self.defaultURL { syncWidget() }
         } catch {
+            saveFailed = true
             NSLog("Stub: save failed: \(error)")
         }
         Notifier.sync(data.items)
