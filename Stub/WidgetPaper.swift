@@ -21,8 +21,12 @@ struct WidgetPaper: View {
             if let day {
                 if day.titles.isEmpty {
                     Spacer()
-                    Label(day.total > 0 ? "stamp.done" : "widget.empty",
-                          systemImage: day.total > 0 ? "checkmark.seal" : "sunrise").font(.caption.bold())
+                    if day.carried > 0 {
+                        Text("journal.carriedcount \(day.carried)").font(.caption.bold())
+                    } else {
+                        Label(day.total > 0 ? "stamp.done" : "widget.empty",
+                              systemImage: day.total > 0 ? "checkmark.seal" : "sunrise").font(.caption.bold())
+                    }
                 } else {
                     ForEach(Array(day.titles.prefix(limit).enumerated()), id: \.offset) { _, title in
                         HStack(spacing: 6) {
@@ -39,7 +43,7 @@ struct WidgetPaper: View {
                             Capsule().frame(width: proxy.size.width * CGFloat(day.completed) / CGFloat(max(1, day.total)))
                         }
                     }.frame(height: 4)
-                    if day.total - day.completed > limit { Text(verbatim: "+\(day.total - day.completed - limit)") }
+                    if day.total - day.completed - day.carried > limit { Text(verbatim: "+\(day.total - day.completed - day.carried - limit)") }
                 }
             } else {
                 Spacer()

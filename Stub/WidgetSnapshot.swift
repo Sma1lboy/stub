@@ -6,6 +6,7 @@ struct WidgetSnapshot: Codable, Equatable {
         var completed = 0
         var total = 0
         var titles: [String] = []
+        var carried = 0
     }
     static let kind = "StubToday"
     static var url: URL? {

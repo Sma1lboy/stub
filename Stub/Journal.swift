@@ -7,10 +7,12 @@ struct Slip: Codable, Equatable {
         let title: String
         let time: Int?
         let finished: Bool
+        var carried: Bool?
     }
     let day: String
     let lines: [Line]
     var done: Int { lines.filter(\.finished).count }
+    var carried: Int { lines.filter { $0.carried == true }.count }
 
     static func monday(_ key: String) -> String {
         let weekday = gregorian.component(.weekday, from: dayFromKey(key) ?? .now)
@@ -40,6 +42,13 @@ extension Store {
             result[key] = Slip(day: key, lines: lines)
         }
         return result.filter { $0.key <= end }
+    }
+
+    /// Use the closing balance after carry so a reschedule cannot earn a completion stamp.
+    var balance: (done: Int, total: Int, carried: Int) {
+        if let slip = data.journal?[today] { return (slip.done, slip.lines.count, slip.carried) }
+        let tasks = day(today)
+        return (tasks.filter(\.isDone).count, tasks.count, 0)
     }
 
     func pending(on slip: Slip) -> [UUID] {

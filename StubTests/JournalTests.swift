@@ -99,3 +99,23 @@ final class JournalTests: XCTestCase {
         XCTAssertEqual(store.item(item.id)?.date, later)
     }
 }
+
+extension JournalTests {
+    func testMovingPendingTasksDoesNotCountAsFinishingThem() {
+        let now = dayFromKey(monday)!
+        let store = Store(url: url, now: { now })
+        let a = store.add("9:00 a", to: Target(date: monday))!
+        let b = store.add("10:00 b", to: Target(date: monday))!
+        store.toggle(a.id, today: now)
+        store.settle(monday, carry: true)
+        let again = Store(url: url, now: { now })
+        XCTAssertEqual(again.balance.done, 1)
+        XCTAssertEqual(again.balance.total, 2)
+        XCTAssertEqual(again.balance.carried, 1)
+        XCTAssertEqual(again.data.journal?[monday]?.lines.map(\.id), [a.id, b.id])
+        XCTAssertEqual(again.widgetSnapshot().days[monday], .init(completed: 1, total: 2, carried: 1))
+        again.setDate(b.id, monday)
+        XCTAssertEqual(again.balance.carried, 0)
+        XCTAssertEqual(again.widgetSnapshot().days[monday]?.titles, ["b"])
+    }
+}

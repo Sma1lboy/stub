@@ -95,6 +95,7 @@ struct ReceiptView: View {
     var topInset: CGFloat = 0
 
     @FocusState private var addFocus: String?
+    @State private var rowDrag = ReceiptDrag()
     @State private var stampIn = false
     @State private var shownScope: Scope?
     @State private var gaps: [CGRect] = []
@@ -160,8 +161,9 @@ struct ReceiptView: View {
         if let k = dayKeyValue { return store.day(k) }
         return blocks.flatMap(\.items)
     }
-    private var total: Int { counted.count }
-    private var done: Int { counted.filter(\.isDone).count }
+    private var closed: Slip? { dayKeyValue == today ? store.data.journal?[today] : nil }
+    private var total: Int { closed?.lines.count ?? counted.count }
+    private var done: Int { closed?.done ?? counted.filter(\.isDone).count }
     private var percent: Int { total == 0 ? 0 : Int((Double(done) / Double(total) * 100).rounded(.down)) }
     private var allDone: Bool { dayKeyValue != nil && total > 0 && done == total }
 
@@ -214,7 +216,15 @@ struct ReceiptView: View {
         }
         .padding(.vertical, 22)
         .frame(width: 380)
+        .environment(rowDrag)
         .coordinateSpace(.named("receipt"))
+        .onPreferenceChange(RowSlots.self) { rowDrag.slots = $0 }
+        .overlay(alignment: .topLeading) {
+            if let slot = rowDrag.destination {
+                Capsule().fill(style.dot(.afternoon)).frame(width: slot.frame.width, height: 2)
+                    .offset(x: slot.frame.minX, y: slot.frame.minY - 5).allowsHitTesting(false)
+            }
+        }
         .onPreferenceChange(GapKey.self) { gaps = $0 }
         .background {
             ZStack {
@@ -329,12 +339,21 @@ struct ReceiptView: View {
                 VStack(spacing: 5) {
                     stat("total.tasks", total)
                     stat("total.completed", done)
-                    stat("total.remaining", total - done)
+                    let carried = closed?.carried ?? 0
+                    stat("total.remaining", total - done - carried)
+                    if carried > 0 { stat("journal.carried", carried) }
                     stat("total.completion", percent, suffix: "%")
                 }
                 .font(.receipt(10)).foregroundStyle(style.faint)
             }
             Rectangle().frame(height: 2)
+            if interactive && dayKeyValue == today && topInset > 0 && total > 0 {
+                Button { app.showBox = true } label: {
+                    Label(closed == nil ? "journal.close" : "journal.closed", systemImage: "archivebox")
+                        .font(.receipt(11, .semibold)).padding(.vertical, 4).padding(.horizontal, 12)
+                        .background(style.highlight, in: Capsule())
+                }.buttonStyle(.plain)
+            }
             Barcode(code: serial, ink: style.ink).padding(.horizontal, 26).padding(.top, 8)
             Text(verbatim: serial).font(.receipt(9)).tracking(3).foregroundStyle(style.faint)
             Text("receipt.motto").font(.receipt(9)).tracking(3).foregroundStyle(style.faint).padding(.top, 4)
@@ -436,7 +455,7 @@ private struct SectionBlock: View {
             ForEach(items) { item in
                 TaskRow(item: item, scope: scope, style: style, interactive: interactive,
                         showDate: block.showDate, overdue: block.overdue, target: block.add, siblings: items)
-                    .insertionPoint(interactive ? block.add : nil, before: item.id, scope: scope)
+                    .insertionPoint(interactive ? block.add : nil, before: item.id)
                     .transition(.asymmetric(insertion: insertion, removal: .opacity))
             }
             if hint && interactive {
@@ -445,7 +464,7 @@ private struct SectionBlock: View {
             }
             if interactive, let target = block.add {
                 AddRow(id: block.id, target: target, scope: scope, style: style, focus: addFocus)
-                    .insertionPoint(target, before: nil, scope: scope)
+                    .insertionPoint(target, before: nil)
             }
         }
         .padding(.horizontal, 26).padding(.top, 14).padding(.bottom, 10)
@@ -487,11 +506,13 @@ private struct SectionBlock: View {
     private var tearDrag: some Gesture {
         DragGesture(minimumDistance: 6)
             .onChanged { v in
+                guard v.startLocation.x > 24 else { return }
                 let y = max(0, v.translation.height)
                 pull = y < threshold ? y * 0.5 : threshold * 0.5 + (y - threshold) * 0.15 // rubber band
                 if (y >= threshold) != armed { armed = y >= threshold; haptic(.alignment) }
             }
             .onEnded { v in
+                guard v.startLocation.x > 24 else { return }
                 if v.translation.height >= threshold { pull = 0; armed = false; onTear() }
                 else { withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { pull = 0 }; armed = false }
             }
@@ -697,6 +718,7 @@ private struct StampMark: View {
 // MARK: Rows
 
 private struct TaskRow: View {
+    @Environment(ReceiptDrag.self) private var drag
     @Environment(Store.self) private var store
     var item: TodoItem
     var scope: Scope
@@ -745,14 +767,15 @@ private struct TaskRow: View {
                 .transition(.opacity)
             }
         }
-        .padding(.vertical, 2).padding(.horizontal, 6)
+        .padding(.vertical, 2).padding(.trailing, 6).padding(.leading, 24)
         .overlay(alignment: .leading) {
             if interactive && !editing && target != nil {
-                RowGrip(item: item).foregroundStyle(style.ink.opacity(hovering ? 0.8 : 0.25)).offset(x: -16)
+                RowGrip(item: item, scope: scope).foregroundStyle(style.ink.opacity(hovering ? 0.9 : 0.38)).padding(.leading, 2)
             }
         }
         .background(style.ink.opacity(hovering && interactive ? 0.05 : 0), in: .rect(cornerRadius: 4))
-        .padding(.horizontal, -6)
+        .padding(.leading, -24).padding(.trailing, -6)
+        .opacity(drag.source == item.id ? 0.45 : 1)
         .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hovering = h } }
         .contextMenu { if interactive { menu } }
         .popover(isPresented: $showDetail, arrowEdge: .leading) { TaskDetail(item: item).environment(store) }

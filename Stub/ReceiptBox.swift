@@ -55,7 +55,9 @@ struct ReceiptBox: View {
             if store.saveFailed {
                 Button("journal.retry") { store.saveNow() }
             } else if !weekly, report.total > 0 {
-                if key == store.today && (!saved || pending > 0) {
+                if key == store.today && saved && pending > 0 {
+                    Button("journal.recarry") { store.settle(key, carry: true) }
+                } else if key == store.today && !saved {
                     Button("journal.close") {
                         if pending > 0 { confirming = true } else { store.settle(key, carry: false) }
                     }.buttonStyle(.borderedProminent)
@@ -104,7 +106,7 @@ struct ReportPaper: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: report.weekly ? "calendar" : "receipt").font(.title3)
+            Image(systemName: report.weekly ? "calendar" : "list.clipboard").font(.title3)
             Text(report.weekly ? "journal.weekly" : "journal.daily").tracking(3)
             Text(verbatim: report.weekly ? "\(report.start) – \(shortDay(report.end))" : report.start)
                 .font(.receipt(report.weekly ? 22 : 30, .bold))
@@ -134,13 +136,15 @@ struct ReportPaper: View {
                 }
                 ForEach(day.lines) { line in
                     HStack(alignment: .firstTextBaseline) {
-                        Image(systemName: line.finished ? "checkmark.circle.fill" : "circle")
+                        Image(systemName: line.finished ? "checkmark.circle.fill" : line.carried == true ? "arrow.right.circle" : "circle")
                         Text(verbatim: line.title).strikethrough(line.finished).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 4)
                         if let time = line.time { Text(verbatim: clock(time)).font(.receipt(10)) }
                     }.foregroundStyle(line.finished ? style.ink.opacity(0.62) : style.ink)
                 }
             }
+            let carried = report.days.reduce(0) { $0 + $1.carried }
+            if carried > 0 { Text("journal.carriedcount \(carried)").font(.receipt(11)) }
             Rectangle().frame(height: 2)
             HStack {
                 Text("total.done \(report.done) \(report.total)").bold()

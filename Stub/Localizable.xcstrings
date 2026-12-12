@@ -596,6 +596,40 @@
         }
       }
     },
+    "journal.carried": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carried forward"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已结转"
+          }
+        }
+      }
+    },
+    "journal.carriedcount %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld carried forward"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已结转 %lld 件"
+          }
+        }
+      }
+    },
     "journal.carry": {
       "extractionState": "manual",
       "localizations": {
@@ -830,6 +864,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "上一张"
+          }
+        }
+      }
+    },
+    "journal.recarry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move remaining to tomorrow"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将剩余任务移到明天"
           }
         }
       }

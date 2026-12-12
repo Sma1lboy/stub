@@ -175,7 +175,7 @@ final class Store {
     }
 
     /// Done items stay on undated views until the day they were done ends, so a check doesn't make a line vanish.
-    private func visible(_ i: TodoItem) -> Bool { !i.isDone || i.doneAt.map(Calendar.current.isDateInToday) == true }
+    private func visible(_ i: TodoItem) -> Bool { !i.isDone || i.doneAt.map(dayKey) == today }
 
     func day(_ key: String) -> [TodoItem] { data.items.filter { $0.date == key } }
     func day(_ key: String, _ part: Part) -> [TodoItem] { day(key).filter { $0.part == part }.sorted(by: Self.byTime) }
@@ -217,11 +217,13 @@ final class Store {
         // A close before bedtime is provisional. Keep carried lines, but include
         // later additions and corrections until the local date changes.
         if !automatic, let closed = data.journal?[today] {
-            let live = Set(items.filter { $0.date == today || $0.doneAt.map(dayKey) == today }.map(\.id))
-            let retained = closed.lines.filter { !live.contains($0.id) && !$0.finished }
             data.journal?[today] = nil
             let updated = slips(through: today)[today]?.lines ?? []
-            data.journal?[today] = Slip(day: today, lines: retained + updated)
+            var fresh = Dictionary(uniqueKeysWithValues: updated.map { ($0.id, $0) })
+            let retained = closed.lines.compactMap { line in
+                fresh.removeValue(forKey: line.id) ?? (line.carried == true ? line : nil)
+            }
+            data.journal?[today] = Slip(day: today, lines: retained + updated.filter { fresh[$0.id] != nil })
         }
         if !automatic { registerUndo(restoring: before, name: String(localized: actionKey)) }
         saveNow()
@@ -388,7 +390,16 @@ final class Store {
         let ids = carry ? pending(on: slip) : []
         let destination = day == today ? addDays(today, 1) : today
         mutate("undo.settle") {
-            data.journal = (data.journal ?? [:]).merging([day: slip]) { saved, _ in saved }
+            let moving = Set(ids)
+            let lines = slip.lines.map { original in
+                var line = original
+                if day == today && moving.contains(line.id) { line.carried = true }
+                return line
+            }
+            if data.journal == nil { data.journal = [:] }
+            if day == today || data.journal?[day] == nil {
+                data.journal?[day] = Slip(day: day, lines: lines)
+            }
             for id in ids { change(id) { $0.date = destination } }
         }
     }

@@ -12,6 +12,11 @@ extension Store {
             }.prefix(8).map { String($0.title.prefix(100)) }
             snapshot.days[day] = .init(completed: tasks.count - open.count, total: tasks.count, titles: titles)
         }
+        if data.journal?[today] != nil {
+            let counts = balance
+            snapshot.days[today] = .init(completed: counts.done, total: counts.total,
+                                         titles: snapshot.days[today]?.titles ?? [], carried: counts.carried)
+        }
         return snapshot
     }
 

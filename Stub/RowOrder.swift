@@ -1,60 +1,75 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
-private let rowType = UTType(exportedAs: "me.sma1lboy.stub.receipt-row")
+struct RowSlot: Equatable {
+    let target: Target
+    let anchor: UUID?
+    let frame: CGRect
+}
+
+struct RowSlots: PreferenceKey {
+    static let defaultValue: [RowSlot] = []
+    static func reduce(value: inout [RowSlot], nextValue: () -> [RowSlot]) { value += nextValue() }
+}
+
+@Observable final class ReceiptDrag {
+    var slots: [RowSlot] = []
+    var destination: RowSlot?
+    var source: UUID?
+
+    func slot(at point: CGPoint, source: TodoItem, scope: Scope) -> RowSlot? {
+        let candidates = slots.filter { scope.isDay || source.date == $0.target.date }
+        return candidates.filter {
+            $0.frame.insetBy(dx: -24, dy: -14).contains(point)
+        }.min { abs($0.frame.minY - point.y) < abs($1.frame.minY - point.y) }
+    }
+
+    func reset() {
+        destination = nil
+        source = nil
+    }
+}
 
 extension View {
     @ViewBuilder
-    func insertionPoint(_ target: Target?, before id: UUID?, scope: Scope) -> some View {
+    func insertionPoint(_ target: Target?, before id: UUID?) -> some View {
         if let target {
-            modifier(InsertionPoint(target: target, anchor: id, scope: scope))
+            background {
+                GeometryReader { proxy in
+                    Color.clear.preference(key: RowSlots.self, value: [
+                        RowSlot(target: target, anchor: id, frame: proxy.frame(in: .named("receipt")))
+                    ])
+                }
+            }
         } else { self }
     }
 }
 
 struct RowGrip: View {
+    @Environment(ReceiptDrag.self) private var drag
+    @Environment(Store.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @GestureState private var holding = false
     let item: TodoItem
+    let scope: Scope
     var body: some View {
         Image(systemName: "line.3.horizontal")
             .font(.system(size: 9, weight: .semibold)).frame(width: 18, height: 18)
             .contentShape(Rectangle()).help(Text("row.drag"))
-            .onDrag {
-                let provider = NSItemProvider()
-                provider.registerDataRepresentation(forTypeIdentifier: rowType.identifier, visibility: .ownProcess) { finish in
-                    finish(Data(item.id.uuidString.utf8), nil)
-                    return nil
+            .highPriorityGesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("receipt"))
+                .updating($holding) { _, active, _ in active = true }
+                .onChanged { value in
+                    drag.source = item.id
+                    drag.destination = drag.slot(at: value.location, source: item, scope: scope)
                 }
-                return provider
-            } preview: {
-                Text(verbatim: item.title).font(.receipt(12)).lineLimit(1).padding(8)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 5))
-            }
-    }
-}
-
-private struct InsertionPoint: ViewModifier {
-    @Environment(Store.self) private var store
-    @Environment(\.accessibilityReduceMotion) private var reduce
-    let target: Target
-    let anchor: UUID?
-    let scope: Scope
-    @State private var over = false
-
-    func body(content: Content) -> some View {
-        content
-            .overlay(alignment: .top) {
-                if over { Capsule().fill(Color.accentColor).frame(height: 2).offset(y: -5).allowsHitTesting(false) }
-            }
-            .onDrop(of: [rowType], isTargeted: $over) { providers in
-                guard let provider = providers.first else { return false }
-                provider.loadDataRepresentation(forTypeIdentifier: rowType.identifier) { data, _ in
-                    guard let data, let id = UUID(uuidString: String(decoding: data, as: UTF8.self)) else { return }
-                    DispatchQueue.main.async {
-                        withAnimation(reduce ? nil : .snappy) { store.reorder(id, in: scope, target: target, before: anchor) }
+                .onEnded { value in
+                    defer { drag.reset() }
+                    guard let slot = drag.slot(at: value.location, source: item, scope: scope) else { return }
+                    withAnimation(reduce ? nil : .snappy) {
+                        store.reorder(item.id, in: scope, target: slot.target, before: slot.anchor)
                     }
-                }
-                return true
-            }
+                })
+            .onChange(of: holding) { if !holding && drag.source == item.id { drag.reset() } }
+            .onDisappear { if drag.source == item.id { drag.reset() } }
     }
 }
 
@@ -67,6 +82,6 @@ struct LineFeed: ViewModifier, Animatable {
     func body(content: Content) -> some View {
         let step = (min(1, max(0, progress)) * 10).rounded(.down) / 10
         content.offset(y: (step - 1) * 12)
-            .mask(alignment: .top) { Rectangle().scaleEffect(x: 1, y: step, anchor: .top) }
+            .mask(alignment: .top) { Rectangle().padding(.horizontal, -26).scaleEffect(x: 1, y: step, anchor: .top) }
     }
 }

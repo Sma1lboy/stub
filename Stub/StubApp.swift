@@ -125,10 +125,10 @@ private struct StubApp<Receipt: ReceiptWindow>: App {
         MenuBarExtra(isInserted: $menuBar) {
             MenuBarReceipt().environment(store).environment(app)
         } label: {
-            Image(systemName: "receipt")
+            Image(systemName: "list.clipboard")
             if progress {
-                let tasks = store.day(store.today)
-                if !tasks.isEmpty { Text(verbatim: "\(tasks.filter(\.isDone).count)/\(tasks.count)") }
+                let balance = store.balance
+                if balance.total > 0 { Text(verbatim: "\(balance.done)/\(balance.total)") }
             }
         }
         .menuBarExtraStyle(.window)
