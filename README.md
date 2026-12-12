@@ -4,7 +4,7 @@ Stub 是一个 macOS 待办应用，界面是一张小票。每条任务可以�
 
 ## 下载
 
-[下载最新版 Stub.zip](https://github.com/Sma1lboy/stub/releases/latest/download/Stub.zip)，解压后把 Stub 拖进「应用程序」。v1.0.1 需要 macOS 15 或更新的系统。当前源码已将最低系统要求降到 macOS 14（Sonoma）。安装包经过 Apple 公证，打开时不会被拦；之后有新版本，Stub 会自己提示更新。历史版本在 [Releases](https://github.com/Sma1lboy/stub/releases)。
+[下载最新版 Stub.zip](https://github.com/Sma1lboy/stub/releases/latest/download/Stub.zip)，解压后把 Stub 拖进「应用程序」。从 v1.0.2 起支持 macOS 14（Sonoma）及以上版本。安装包经过 Apple 公证，打开时不会被拦；之后有新版本，Stub 会自己提示更新。历史版本在 [Releases](https://github.com/Sma1lboy/stub/releases)。
 
 ## 视图
 
