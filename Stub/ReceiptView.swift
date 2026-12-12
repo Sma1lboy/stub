@@ -763,10 +763,9 @@ private struct TaskRow: View {
         .contentShape(Rectangle())
         .overlay(alignment: .leading) {
             if interactive && !editing && target != nil {
-                RowGrip(item: item, scope: scope)
+                RowGrip(item: item, scope: scope, hovering: hovering)
                     .foregroundStyle(style.ink.opacity(0.9))
                     .padding(.leading, 2)
-                    .opacity(drag.source == item.id || (hovering && drag.source == nil) ? 1 : 0)
             }
         }
         .overlay(alignment: .trailing) {

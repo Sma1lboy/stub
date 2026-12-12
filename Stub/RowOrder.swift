@@ -51,9 +51,12 @@ struct RowGrip: View {
     @GestureState private var holding = false
     let item: TodoItem
     let scope: Scope
+    let hovering: Bool
     var body: some View {
         Image(systemName: "line.3.horizontal")
-            .font(.system(size: 9, weight: .semibold)).frame(width: 18, height: 18)
+            .font(.system(size: 9, weight: .semibold))
+            .opacity(drag.source == item.id || (hovering && drag.source == nil) ? 1 : 0)
+            .frame(width: 18, height: 18)
             .contentShape(Rectangle()).help(Text("row.drag"))
             .highPriorityGesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("receipt"))
                 .updating($holding) { _, active, _ in active = true }
