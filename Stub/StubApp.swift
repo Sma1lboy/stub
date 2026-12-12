@@ -19,8 +19,49 @@ final class AppState {
     func requestAdd() { addRequest = UUID() }
 }
 
+// Exercise the Sonoma fallback on newer development machines without loading user data.
+let demoSonoma = CommandLine.arguments.contains("-demo") && CommandLine.arguments.contains("-sonoma")
+
 @main
-struct StubApp: App {
+enum StubMain {
+    @MainActor static func main() {
+        if #available(macOS 15, *), !demoSonoma {
+            StubApp<PlainReceipt>.main()
+        } else {
+            StubApp<SonomaReceipt>.main()
+        }
+    }
+}
+
+// SceneBuilder cannot switch between two window styles at runtime.
+@MainActor private protocol ReceiptWindow {
+    associatedtype Body: Scene
+    static func make() -> Body
+}
+
+@available(macOS 15, *)
+private enum PlainReceipt: ReceiptWindow {
+    static func make() -> some Scene {
+        Window("Stub", id: "main") { ContentView() }
+            .windowStyle(.plain)
+            .defaultWindowPlacement { content, context in
+                // Hang from the top-right corner of the screen, like a receipt pinned there.
+                let size = content.sizeThatFits(.unspecified)
+                let v = context.defaultDisplay.visibleRect
+                return WindowPlacement(CGPoint(x: v.maxX - size.width - 12, y: v.minY + 4), size: size)
+            }
+    }
+}
+
+private enum SonomaReceipt: ReceiptWindow {
+    static func make() -> some Scene {
+        Window("Stub", id: "main") { ContentView() }
+            .windowStyle(.hiddenTitleBar)
+            .defaultPosition(.topTrailing)
+    }
+}
+
+private struct StubApp<Receipt: ReceiptWindow>: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var store = CommandLine.arguments.contains("-demo") ? Store.demo() : Store()
     @State private var app = AppState()
@@ -28,19 +69,8 @@ struct StubApp: App {
     @AppStorage("menuBar") private var menuBar = true
 
     var body: some Scene {
-        Window("Stub", id: "main") {
-            ContentView()
-                .environment(store)
-                .environment(app)
-        }
-        .windowStyle(.plain)
+        Receipt.make().environment(store).environment(app)
         .windowResizability(.contentSize)
-        .defaultWindowPlacement { content, context in
-            // Hang from the top-right corner of the screen, like a receipt pinned there.
-            let size = content.sizeThatFits(.unspecified)
-            let v = context.defaultDisplay.visibleRect
-            return WindowPlacement(CGPoint(x: v.maxX - size.width - 12, y: v.minY + 4), size: size)
-        }
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("update.menu") { Updates.updater.checkForUpdates() }
@@ -138,7 +168,7 @@ struct ContentView: View {
         .overlay(alignment: .top) { controls }
         .onHover { h in withAnimation(.easeOut(duration: 0.2)) { hovering = h } }
         .frame(width: 452, height: Self.height)
-        .containerBackground(.clear, for: .window)
+        .receiptBackground()
     }
 
     private func lifecycle(_ v: some View) -> some View {
@@ -257,8 +287,7 @@ struct ContentView: View {
         .foregroundStyle(paper.ink.opacity(0.75))
         .environment(\.colorScheme, .light) // sits on paper, which is always light
         .padding(.horizontal, 16).frame(width: 380, height: 30)
-        .background(Color.white.opacity(0.001)) // gaps between tabs still catch the drag
-        .gesture(WindowDragGesture())
+        .receiptDragHandle()
         .animation(.snappy, value: app.scope)
         .padding(.top, 20)
     }
@@ -388,4 +417,61 @@ enum Exporter {
         info.isVerticallyCentered = false
         NSPrintOperation(view: view, printInfo: info).run()
     }
+}
+
+private extension View {
+    @ViewBuilder func receiptBackground() -> some View {
+        if #available(macOS 15, *), !demoSonoma {
+            containerBackground(.clear, for: .window)
+        } else {
+            ignoresSafeArea(.container, edges: .top)
+                .background(SonomaWindowBackground())
+        }
+    }
+
+    @ViewBuilder func receiptDragHandle() -> some View {
+        if #available(macOS 15, *), !demoSonoma {
+            background(Color.white.opacity(0.001)).gesture(WindowDragGesture())
+        } else {
+            background(SonomaDragHandle())
+        }
+    }
+}
+
+// Keep a titled window so text fields can become first responder on Sonoma.
+private struct SonomaWindowBackground: NSViewRepresentable {
+    final class Background: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.hasShadow = false
+            window.titlebarAppearsTransparent = true
+            for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                window.standardWindowButton(button)?.isHidden = true
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> Background { Background() }
+    func updateNSView(_ view: Background, context: Context) {}
+}
+
+// Behind the controls so tab clicks and text selection still reach SwiftUI.
+private struct SonomaDragHandle: NSViewRepresentable {
+    final class Handle: NSView {
+        private var anchor = NSPoint.zero
+
+        override func mouseDown(with event: NSEvent) { anchor = event.locationInWindow }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let window else { return }
+            let cursor = window.convertPoint(toScreen: event.locationInWindow)
+            window.setFrameOrigin(NSPoint(x: cursor.x - anchor.x, y: cursor.y - anchor.y))
+        }
+    }
+
+    func makeNSView(context: Context) -> Handle { Handle() }
+    func updateNSView(_ view: Handle, context: Context) {}
 }
