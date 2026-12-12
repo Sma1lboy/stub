@@ -17,10 +17,23 @@ struct RowSlots: PreferenceKey {
     var source: UUID?
 
     func slot(at point: CGPoint, source: TodoItem, scope: Scope) -> RowSlot? {
+        guard let origin = slots.first(where: { $0.anchor == source.id }) else { return nil }
         let candidates = slots.filter { scope.isDay || source.date == $0.target.date }
-        return candidates.filter {
-            $0.frame.insetBy(dx: -24, dy: -14).contains(point)
-        }.min { abs($0.frame.minY - point.y) < abs($1.frame.minY - point.y) }
+        // Measure distance to the whole row, including wrapped titles, not just its top edge.
+        let hits = candidates.filter { $0.frame.insetBy(dx: -26, dy: -14).contains(point) }
+        func distance(_ slot: RowSlot) -> CGFloat {
+            max(0, slot.frame.minY - point.y, point.y - slot.frame.maxY)
+        }
+        guard let hit = hits.min(by: { distance($0) < distance($1) }),
+              hit.anchor != source.id else { return nil }
+
+        // Moving down onto a sibling must put the source AFTER that sibling.
+        // Every block has a final slot on its add row, including empty sections.
+        if hit.target == origin.target, hit.anchor != nil, hit.frame.minY > origin.frame.minY {
+            return candidates.filter { $0.target == hit.target && $0.frame.minY > hit.frame.minY }
+                .min { $0.frame.minY < $1.frame.minY }
+        }
+        return hit
     }
 
     func reset() {
@@ -56,7 +69,7 @@ struct RowGrip: View {
         Image(systemName: "line.3.horizontal")
             .font(.system(size: 9, weight: .semibold))
             .opacity(drag.source == item.id || (hovering && drag.source == nil) ? 1 : 0)
-            .frame(width: 18, height: 18)
+            .frame(width: 22, height: 22)
             .contentShape(Rectangle()).help(Text("row.drag"))
             .highPriorityGesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("receipt"))
                 .updating($holding) { _, active, _ in active = true }

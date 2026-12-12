@@ -57,7 +57,7 @@ struct ReceiptBox: View {
                 Spacer(minLength: 8)
                 Button("scope.today") { app.selectedSlip = nil }.help(Text("journal.return"))
             }
-            .frame(height: 24).receiptDragHandle()
+            .frame(height: 24)
             HStack {
                 icon("chevron.left", "journal.previous") { app.selectedSlip = earlier }
                     .disabled(earlier == nil).opacity(earlier == nil ? 0.25 : 1)
@@ -79,6 +79,7 @@ struct ReceiptBox: View {
                     .disabled(later == nil).opacity(later == nil ? 0.25 : 1)
             }
         }
+        .receiptDragHandle()
     }
 
     private func tab(_ weekly: Bool, _ text: LocalizedStringKey) -> some View {

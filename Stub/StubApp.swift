@@ -494,12 +494,8 @@ extension View {
         }
     }
 
-    @ViewBuilder func receiptDragHandle() -> some View {
-        if #available(macOS 15, *), !demoSonoma {
-            background(Color.white.opacity(0.001)).gesture(WindowDragGesture())
-        } else {
-            background(SonomaDragHandle())
-        }
+    func receiptDragHandle() -> some View {
+        background(ReceiptWindowHandle())
     }
 }
 
@@ -524,10 +520,11 @@ private struct SonomaWindowBackground: NSViewRepresentable {
 }
 
 // Behind the controls so tab clicks and text selection still reach SwiftUI.
-private struct SonomaDragHandle: NSViewRepresentable {
+struct ReceiptWindowHandle: NSViewRepresentable {
     final class Handle: NSView {
         private var anchor = NSPoint.zero
 
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override func mouseDown(with event: NSEvent) { anchor = event.locationInWindow }
 
         override func mouseDragged(with event: NSEvent) {

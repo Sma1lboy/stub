@@ -318,6 +318,9 @@ struct ReceiptView: View {
         }
         .padding(.top, 14 + topInset).padding(.bottom, 16)
         .frame(maxWidth: .infinity)
+        .overlay {
+            if interactive && topInset > 0 { ReceiptWindowHandle() }
+        }
         .overlay(alignment: .bottom) { DashedRule(color: style.faint).padding(.horizontal, 26) }
         .accessibilityElement(children: .combine)
     }
@@ -765,7 +768,6 @@ private struct TaskRow: View {
             if interactive && !editing && target != nil {
                 RowGrip(item: item, scope: scope, hovering: hovering)
                     .foregroundStyle(style.ink.opacity(0.9))
-                    .padding(.leading, 2)
             }
         }
         .overlay(alignment: .trailing) {
