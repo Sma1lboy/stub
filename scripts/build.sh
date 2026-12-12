@@ -6,7 +6,8 @@ cd "$(dirname "$0")/.."
 python3 scripts/check-i18n.py
 xcodegen -q
 xcodebuild -project Stub.xcodeproj -scheme Stub -configuration Release -derivedDataPath build -quiet \
-  OTHER_CODE_SIGN_FLAGS=--timestamp "$@" build
+  ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO OTHER_CODE_SIGN_FLAGS=--timestamp "$@" build
+lipo build/Build/Products/Release/Stub.app/Contents/MacOS/Stub -verify_arch arm64 x86_64
 rm -rf dist && mkdir dist
 cp -R build/Build/Products/Release/Stub.app dist/
 # Sparkle's helpers ship ad-hoc signed; notarization needs them on Developer ID, signed inside-out.
