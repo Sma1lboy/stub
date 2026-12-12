@@ -758,25 +758,32 @@ private struct TaskRow: View {
                     .font(.receipt(10)).foregroundStyle(style.faint)
                     .transition(.opacity.combined(with: .offset(x: 6)))
             }
-            if interactive && hovering && !editing {
+        }
+        .padding(.vertical, 2).padding(.trailing, 22).padding(.leading, 24)
+        .contentShape(Rectangle())
+        .overlay(alignment: .leading) {
+            if interactive && !editing && target != nil {
+                RowGrip(item: item, scope: scope)
+                    .foregroundStyle(style.ink.opacity(0.9))
+                    .padding(.leading, 2)
+                    .opacity(drag.source == item.id || (hovering && drag.source == nil) ? 1 : 0)
+            }
+        }
+        .overlay(alignment: .trailing) {
+            if interactive && hovering && !editing && drag.source == nil {
                 Button { withAnimation(.snappy) { store.delete(item.id) } } label: {
                     Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(style.faint)
                         .frame(width: 14, height: 14).contentShape(.rect)
                 }
                 .buttonStyle(.plain).help(Text("row.delete"))
-                .transition(.opacity)
-            }
-        }
-        .padding(.vertical, 2).padding(.trailing, 6).padding(.leading, 24)
-        .overlay(alignment: .leading) {
-            if interactive && !editing && target != nil {
-                RowGrip(item: item, scope: scope).foregroundStyle(style.ink.opacity(hovering ? 0.9 : 0.38)).padding(.leading, 2)
+                .padding(.trailing, 4).transition(.opacity)
             }
         }
         .background(style.ink.opacity(hovering && interactive ? 0.05 : 0), in: .rect(cornerRadius: 4))
-        .padding(.leading, -24).padding(.trailing, -6)
-        .opacity(drag.source == item.id ? 0.45 : 1)
+        // Track both gutters so moving from the title onto the grip keeps the row hovered.
         .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hovering = h } }
+        .padding(.leading, -24).padding(.trailing, -22)
+        .opacity(drag.source == item.id ? 0.45 : 1)
         .contextMenu { if interactive { menu } }
         .popover(isPresented: $showDetail, arrowEdge: .leading) { TaskDetail(item: item).environment(store) }
         .accessibilityElement(children: .ignore)
