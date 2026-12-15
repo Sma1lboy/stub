@@ -1,17 +1,34 @@
 import Foundation
 import Observation
 
-enum Part: String, Codable, CaseIterable, Identifiable {
-    case morning, afternoon, evening
-    var id: String { rawValue }
+struct DaySection: Codable, Identifiable, Equatable, Hashable {
+    static let morningID = "morning"
+    static let afternoonID = "afternoon"
+    static let eveningID = "evening"
 
-    static func of(minutes: Int) -> Part {
-        minutes < 12 * 60 ? .morning : minutes < 18 * 60 ? .afternoon : .evening
+    var id: String
+    var name: String
+
+    init(id: String = UUID().uuidString, name: String) {
+        self.id = id
+        self.name = name
     }
 
-    static func current(_ now: Date = .now) -> Part {
-        let c = Calendar.current.dateComponents([.hour, .minute], from: now)
-        return of(minutes: (c.hour ?? 0) * 60 + (c.minute ?? 0))
+    var icon: String {
+        switch id {
+        case Self.morningID: "sunrise"
+        case Self.afternoonID: "sun.max"
+        case Self.eveningID: "moon"
+        default: "bookmark"
+        }
+    }
+
+    static func defaults() -> [DaySection] {
+        [
+            DaySection(id: morningID, name: String(localized: "part.morning")),
+            DaySection(id: afternoonID, name: String(localized: "part.afternoon")),
+            DaySection(id: eveningID, name: String(localized: "part.evening")),
+        ]
     }
 }
 
@@ -27,8 +44,8 @@ struct TodoItem: Codable, Identifiable, Equatable {
     /// Day key ("yyyy-MM-dd"). nil = no date yet: it sits in the Inbox, or in its list.
     var date: String?
     var minutes: Int?
-    /// Which third of the day's receipt it's printed in.
-    var part: Part = .morning
+    /// Which section of the day's receipt it's printed in (`DaySection.id`).
+    var section: String = DaySection.morningID
     var list: UUID?
     var repeats: Repeat?
     var doneAt: Date?
@@ -42,6 +59,68 @@ struct TodoItem: Codable, Identifiable, Equatable {
     var isDone: Bool { doneAt != nil }
     /// Text shown when editing inline — round-trips through `parseEntry` (date, list and repeat are kept as they are).
     var editText: String { minutes.map { "\(clock($0)) \(title)" } ?? title }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, notes, date, minutes, section, part, list, repeats, doneAt, created, spawned, position, listPosition, upcomingPosition
+    }
+
+    init(id: UUID = UUID(), title: String, notes: String = "", date: String? = nil, minutes: Int? = nil,
+         section: String = DaySection.morningID, list: UUID? = nil, repeats: Repeat? = nil,
+         doneAt: Date? = nil, created: Date = Date(), spawned: UUID? = nil,
+         position: Int? = nil, listPosition: Int? = nil, upcomingPosition: Int? = nil) {
+        self.id = id
+        self.title = title
+        self.notes = notes
+        self.date = date
+        self.minutes = minutes
+        self.section = section
+        self.list = list
+        self.repeats = repeats
+        self.doneAt = doneAt
+        self.created = created
+        self.spawned = spawned
+        self.position = position
+        self.listPosition = listPosition
+        self.upcomingPosition = upcomingPosition
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        date = try c.decodeIfPresent(String.self, forKey: .date)
+        minutes = try c.decodeIfPresent(Int.self, forKey: .minutes)
+        section = try c.decodeIfPresent(String.self, forKey: .section)
+            ?? c.decodeIfPresent(String.self, forKey: .part)
+            ?? DaySection.morningID
+        list = try c.decodeIfPresent(UUID.self, forKey: .list)
+        repeats = try c.decodeIfPresent(Repeat.self, forKey: .repeats)
+        doneAt = try c.decodeIfPresent(Date.self, forKey: .doneAt)
+        created = try c.decode(Date.self, forKey: .created)
+        spawned = try c.decodeIfPresent(UUID.self, forKey: .spawned)
+        position = try c.decodeIfPresent(Int.self, forKey: .position)
+        listPosition = try c.decodeIfPresent(Int.self, forKey: .listPosition)
+        upcomingPosition = try c.decodeIfPresent(Int.self, forKey: .upcomingPosition)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(title, forKey: .title)
+        try c.encode(notes, forKey: .notes)
+        try c.encodeIfPresent(date, forKey: .date)
+        try c.encodeIfPresent(minutes, forKey: .minutes)
+        try c.encode(section, forKey: .section)
+        try c.encodeIfPresent(list, forKey: .list)
+        try c.encodeIfPresent(repeats, forKey: .repeats)
+        try c.encodeIfPresent(doneAt, forKey: .doneAt)
+        try c.encode(created, forKey: .created)
+        try c.encodeIfPresent(spawned, forKey: .spawned)
+        try c.encodeIfPresent(position, forKey: .position)
+        try c.encodeIfPresent(listPosition, forKey: .listPosition)
+        try c.encodeIfPresent(upcomingPosition, forKey: .upcomingPosition)
+    }
 }
 
 struct TodoList: Codable, Identifiable, Equatable, Hashable {
@@ -51,18 +130,56 @@ struct TodoList: Codable, Identifiable, Equatable, Hashable {
 
 /// Everything on disk, as one value: undo snapshots and saves are whole-value.
 struct Archive: Codable, Equatable {
-    var version = 2
+    var version = 3
     var journal: [String: Slip]?
     var items: [TodoItem] = []
     var lists: [TodoList] = []
+    var sections: [DaySection] = DaySection.defaults()
     /// Sections the user tore off a day's receipt, per day key.
-    var torn: [String: Set<Part>] = [:]
+    var torn: [String: Set<String>] = [:]
+
+    private enum CodingKeys: String, CodingKey {
+        case version, journal, items, lists, sections, torn
+    }
+
+    init(version: Int = 3, journal: [String: Slip]? = nil, items: [TodoItem] = [],
+         lists: [TodoList] = [], sections: [DaySection] = DaySection.defaults(),
+         torn: [String: Set<String>] = [:]) {
+        self.version = version
+        self.journal = journal
+        self.items = items
+        self.lists = lists
+        self.sections = sections.isEmpty ? DaySection.defaults() : sections
+        self.torn = torn
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        _ = try c.decode(Int.self, forKey: .version)
+        version = 3
+        journal = try c.decodeIfPresent([String: Slip].self, forKey: .journal)
+        items = try c.decode([TodoItem].self, forKey: .items)
+        lists = try c.decodeIfPresent([TodoList].self, forKey: .lists) ?? []
+        let decodedSections = try c.decodeIfPresent([DaySection].self, forKey: .sections) ?? []
+        sections = decodedSections.isEmpty ? DaySection.defaults() : decodedSections
+        torn = try c.decodeIfPresent([String: Set<String>].self, forKey: .torn) ?? [:]
+        let valid = Set(sections.map(\.id))
+        if let first = sections.first?.id {
+            for i in items.indices where !valid.contains(items[i].section) {
+                items[i].section = first
+            }
+            for key in Array(torn.keys) {
+                torn[key] = torn[key]?.intersection(valid)
+                if torn[key]?.isEmpty == true { torn.removeValue(forKey: key) }
+            }
+        }
+    }
 }
 
 /// Where a new line goes when it doesn't say otherwise.
 struct Target: Equatable {
     var date: String?
-    var part: Part = .morning
+    var section: String? = nil
     var list: UUID?
 }
 
@@ -108,6 +225,8 @@ final class Store {
 
     var items: [TodoItem] { data.items }
     var lists: [TodoList] { data.lists }
+    var sections: [DaySection] { data.sections }
+    var defaultSectionID: String { data.sections.first?.id ?? DaySection.morningID }
 
     /// `url == nil` → in-memory (tests, previews).
     init(url: URL? = Store.defaultURL, now: @escaping () -> Date = { .now }) {
@@ -146,7 +265,8 @@ final class Store {
 
     func item(_ id: UUID) -> TodoItem? { data.items.first { $0.id == id } }
     func list(_ id: UUID?) -> TodoList? { id.flatMap { id in data.lists.first { $0.id == id } } }
-    func torn(_ key: String) -> Set<Part> { data.torn[key] ?? [] }
+    func section(_ id: String) -> DaySection? { data.sections.first { $0.id == id } }
+    func torn(_ key: String) -> Set<String> { data.torn[key] ?? [] }
 
     static func byTime(_ a: TodoItem, _ b: TodoItem) -> Bool {
         if a.position != b.position { return (a.position ?? .max) < (b.position ?? .max) }
@@ -178,7 +298,7 @@ final class Store {
     private func visible(_ i: TodoItem) -> Bool { !i.isDone || i.doneAt.map(dayKey) == today }
 
     func day(_ key: String) -> [TodoItem] { data.items.filter { $0.date == key } }
-    func day(_ key: String, _ part: Part) -> [TodoItem] { day(key).filter { $0.part == part }.sorted(by: Self.byTime) }
+    func day(_ key: String, _ section: String) -> [TodoItem] { day(key).filter { $0.section == section }.sorted(by: Self.byTime) }
 
     /// Unfinished tasks dated before `key` — shown at the top of Today.
     func overdue(before key: String) -> [TodoItem] {
@@ -247,10 +367,10 @@ final class Store {
             data.items[i].listPosition = nil
         }
         if old.date != data.items[i].date { data.items[i].upcomingPosition = nil }
-        if old.date != data.items[i].date || old.part != data.items[i].part || (old.date == nil && old.list != data.items[i].list) {
+        if old.date != data.items[i].date || old.section != data.items[i].section || (old.date == nil && old.list != data.items[i].list) {
             data.items[i].position = nil
         }
-        if let d = data.items[i].date { data.torn[d]?.remove(data.items[i].part) } // a changed line re-opens its torn section
+        if let d = data.items[i].date { data.torn[d]?.remove(data.items[i].section) } // a changed line re-opens its torn section
     }
 
     @discardableResult
@@ -258,12 +378,13 @@ final class Store {
         let e = parseEntry(raw, today: today)
         guard !e.title.isEmpty else { return nil }
         let list = e.listName.flatMap(listNamed)
+        let section = target.section.flatMap { id in data.sections.contains { $0.id == id } ? id : nil } ?? defaultSectionID
         var item = TodoItem(title: e.title, date: e.date ?? target.date, minutes: e.minutes,
-                            part: e.minutes.map(Part.of) ?? target.part, list: list?.id ?? target.list, repeats: e.repeats)
+                            section: section, list: list?.id ?? target.list, repeats: e.repeats)
         if let name = e.listName, list == nil { item.title += " #\(name)" } // not a list we know: leave the text alone
         mutate("undo.add") {
             data.items.append(item)
-            if let d = item.date { data.torn[d]?.remove(item.part) }
+            if let d = item.date { data.torn[d]?.remove(item.section) }
         }
         return item
     }
@@ -285,7 +406,7 @@ final class Store {
                     next.date = r.next(after: data.items[i].date ?? dayKey(today), today: today)
                     data.items[i].spawned = next.id
                     data.items.append(next)
-                    if let key = next.date { data.torn[key]?.remove(next.part) }
+                    if let key = next.date { data.torn[key]?.remove(next.section) }
                 }
             }
     }
@@ -299,7 +420,6 @@ final class Store {
                 item.title = e.title
                 if e.minutes != item.minutes {
                     item.minutes = e.minutes
-                    if let m = e.minutes { item.part = .of(minutes: m) }
                 }
                 if let d = e.date { item.date = d }
                 if let r = e.repeats { item.repeats = r }
@@ -314,8 +434,10 @@ final class Store {
     func replace(_ new: TodoItem) {
         guard !new.title.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         mutate("undo.edit") {
+            let section = data.sections.contains(where: { $0.id == new.section }) ? new.section : defaultSectionID
             change(new.id) { item in
                 item = new
+                item.section = section
                 if item.date == nil { item.repeats = nil }
             }
         }
@@ -325,7 +447,10 @@ final class Store {
         mutate("undo.move") { change(id) { $0.date = key; if key == nil { $0.repeats = nil } } }
     }
 
-    func setPart(_ id: UUID, _ part: Part) { mutate("undo.move") { change(id) { $0.part = part } } }
+    func setSection(_ id: UUID, _ section: String) {
+        guard data.sections.contains(where: { $0.id == section }) else { return }
+        mutate("undo.move") { change(id) { $0.section = section } }
+    }
     func setList(_ id: UUID, _ list: UUID?) { mutate("undo.move") { change(id) { $0.list = list } } }
 
     func moveAll(_ ids: [UUID], to key: String) {
@@ -335,13 +460,59 @@ final class Store {
     func delete(_ id: UUID) { mutate("undo.delete") { data.items.removeAll { $0.id == id } } }
 
     /// Cutting a section off checks off whatever in it is still open — one undo step for both.
-    func tear(_ part: Part, day key: String, today: Date = .now) {
+    func tear(_ section: String, day key: String, today: Date = .now) {
         mutate("undo.tear") {
-            for id in day(key, part).filter({ !$0.isDone }).map(\.id) { flip(id, today: today) }
-            data.torn[key, default: []].insert(part)
+            for id in day(key, section).filter({ !$0.isDone }).map(\.id) { flip(id, today: today) }
+            data.torn[key, default: []].insert(section)
         }
     }
-    func untear(_ part: Part, day key: String) { mutate("undo.untear") { data.torn[key]?.remove(part) } }
+    func untear(_ section: String, day key: String) { mutate("undo.untear") { data.torn[key]?.remove(section) } }
+
+    @discardableResult
+    func addSection(_ name: String) -> DaySection? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        let s = DaySection(name: name)
+        mutate("undo.section") { data.sections.append(s) }
+        return s
+    }
+
+    func renameSection(_ id: String, _ name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        mutate("undo.section") {
+            if let i = data.sections.firstIndex(where: { $0.id == id }) { data.sections[i].name = name }
+        }
+    }
+
+    func moveSection(_ id: String, to index: Int) {
+        guard let from = data.sections.firstIndex(where: { $0.id == id }) else { return }
+        let target = max(0, min(data.sections.count - 1, index))
+        guard from != target else { return }
+        mutate("undo.section") {
+            let sec = data.sections.remove(at: from)
+            data.sections.insert(sec, at: target)
+        }
+    }
+
+    /// The last section cannot be deleted. Tasks in a deleted section move into the first remaining section.
+    func deleteSection(_ id: String) {
+        guard data.sections.count > 1,
+              let idx = data.sections.firstIndex(where: { $0.id == id }) else { return }
+        let fallback = data.sections[idx == 0 ? 1 : 0].id
+        mutate("undo.section") {
+            data.sections.remove(at: idx)
+            for i in data.items.indices where data.items[i].section == id {
+                data.items[i].section = fallback
+                data.items[i].position = nil
+                if let d = data.items[i].date { data.torn[d]?.remove(fallback) }
+            }
+            for key in Array(data.torn.keys) {
+                data.torn[key]?.remove(id)
+                if data.torn[key]?.isEmpty == true { data.torn.removeValue(forKey: key) }
+            }
+        }
+    }
 
     @discardableResult
     func addList(_ name: String) -> TodoList? {
@@ -408,13 +579,14 @@ final class Store {
     func reorder(_ id: UUID, in scope: Scope, target: Target, before anchor: UUID?) {
         guard let source = item(id), anchor != id else { return }
         var group: [TodoItem]
-        var part = source.part
+        var section = source.section
         var field = \TodoItem.position
         switch scope {
         case .day(let key):
             guard target.date == key, source.date == key else { return }
-            part = target.part
-            group = day(key, part)
+            section = target.section ?? defaultSectionID
+            guard data.sections.contains(where: { $0.id == section }) else { return }
+            group = day(key, section)
         case .inbox:
             guard inbox.contains(where: { $0.id == id }) else { return }
             group = inbox
@@ -434,7 +606,7 @@ final class Store {
         guard order != group.map(\.id) else { return }
         let positions = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
         mutate("undo.move") {
-            change(id) { $0.part = part }
+            change(id) { $0.section = section }
             for i in data.items.indices {
                 if let n = positions[data.items[i].id] { data.items[i][keyPath: field] = n }
             }
@@ -459,18 +631,24 @@ final class Store {
     // MARK: v1 file (1.0: one bucket of items per day, "later" for undated)
 
     struct V1Item: Codable {
-        var id: UUID, title: String, minutes: Int?, part: Part, doneAt: Date?, created: Date
+        var id: UUID, title: String, minutes: Int?, part: String, doneAt: Date?, created: Date
     }
-    struct V1Day: Codable { var items: [V1Item], torn: Set<Part> }
+    struct V1Day: Codable { var items: [V1Item], torn: Set<String> }
 
     static func migrate(_ v1: [String: V1Day]) -> Archive {
         var a = Archive()
+        let valid = Set(a.sections.map(\.id))
+        let fallback = a.sections[0].id
         for (key, day) in v1 {
             let date = dayFromKey(key) == nil ? nil : key
             a.items += day.items.map {
-                TodoItem(id: $0.id, title: $0.title, date: date, minutes: $0.minutes, part: $0.part, doneAt: $0.doneAt, created: $0.created)
+                let sec = valid.contains($0.part) ? $0.part : fallback
+                return TodoItem(id: $0.id, title: $0.title, date: date, minutes: $0.minutes, section: sec, doneAt: $0.doneAt, created: $0.created)
             }
-            if let date, !day.torn.isEmpty { a.torn[date] = day.torn }
+            if let date, !day.torn.isEmpty {
+                let torn = day.torn.intersection(valid)
+                if !torn.isEmpty { a.torn[date] = torn }
+            }
         }
         return a
     }
@@ -478,11 +656,21 @@ final class Store {
     /// In-memory sample data for screenshots / UI checks (`-demo` launch argument). Never touches disk.
     static func demo() -> Store {
         let s = Store(url: nil), today = dayKey(.now)
-        for line in ["6:30 Morning run, 5 km", "8:45 Stand-up notes", "9:30 Review PRD comments", "13:00 Sprint review & demo",
-                     "15:30 Write the test plan for release 2.4", "Reply to design feedback", "18:30 Dinner with Sam", "21:00 Read 20 pages"] {
-            s.add(line, to: Target(date: today, part: .afternoon))
+        let project = s.addSection("Stub 1.2")!
+        for (line, section) in [
+            ("6:30 Morning run, 5 km", DaySection.morningID),
+            ("8:45 Stand-up notes", DaySection.morningID),
+            ("13:00 Sprint review & demo", DaySection.afternoonID),
+            ("15:30 Write the test plan for release 2.4", DaySection.afternoonID),
+            ("18:30 Dinner with Sam", DaySection.eveningID),
+            ("21:00 Read 20 pages", DaySection.eveningID),
+            ("9:30 Review PRD comments", project.id),
+            ("Reply to design feedback", project.id),
+        ] {
+            s.add(line, to: Target(date: today, section: section))
         }
-        for item in s.day(today).prefix(4) { s.toggle(item.id) }
+        for item in s.day(today).prefix(3) { s.toggle(item.id) }
+        if let first = s.day(today, project.id).first { s.toggle(first.id) }
         s.add("10:00 Call the bank", to: Target(date: addDays(today, -1)))
         let work = s.addList("Work")!
         s.addList("Home")

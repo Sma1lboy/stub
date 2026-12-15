@@ -22,7 +22,7 @@ final class RowOrderTests: XCTestCase {
         }
         let down = drag.slot(at: CGPoint(x: 14, y: 66), source: a, scope: .day(key))!
         store.reorder(a.id, in: .day(key), target: down.target, before: down.anchor)
-        XCTAssertEqual(store.day(key, .morning).map(\.id), [b.id, a.id, c.id])
+        XCTAssertEqual(store.day(key, DaySection.morningID).map(\.id), [b.id, a.id, c.id])
         drag.slots = [slot(target, b, 10, 54), slot(target, a, 73), slot(target, c, 102), slot(target, nil, 131)]
         XCTAssertEqual(drag.slot(at: CGPoint(x: 13, y: 36), source: a, scope: .day(key))?.anchor, b.id)
         XCTAssertEqual(drag.slot(at: CGPoint(x: 13, y: 112), source: a, scope: .day(key)), drag.slots.last)
@@ -31,10 +31,10 @@ final class RowOrderTests: XCTestCase {
     }
 
     func testCrossSectionAndUnrelatedDate() {
-        let morning = Target(date: key)
-        let evening = Target(date: key, part: .evening)
-        let item = TodoItem(title: "a", date: key)
-        let other = TodoItem(title: "b", date: key, part: .evening)
+        let morning = Target(date: key, section: DaySection.morningID)
+        let evening = Target(date: key, section: DaySection.eveningID)
+        let item = TodoItem(title: "a", date: key, section: DaySection.morningID)
+        let other = TodoItem(title: "b", date: key, section: DaySection.eveningID)
         let drag = ReceiptDrag()
         drag.slots = [slot(morning, item, 0), slot(morning, nil, 29), slot(evening, other, 110), slot(evening, nil, 139)]
         XCTAssertEqual(drag.slot(at: CGPoint(x: 16, y: 120), source: item, scope: .day(key))?.anchor, other.id)

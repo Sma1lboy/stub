@@ -26,7 +26,6 @@ struct TaskDetail: View {
     private var hasTime: Binding<Bool> {
         Binding(get: { draft.minutes != nil }, set: { on in
             draft.minutes = on ? (draft.minutes ?? 9 * 60) : nil
-            if let m = draft.minutes { draft.part = .of(minutes: m) }
         })
     }
 
@@ -37,7 +36,6 @@ struct TaskDetail: View {
         }, set: {
             let c = gregorian.dateComponents([.hour, .minute], from: $0)
             draft.minutes = (c.hour ?? 0) * 60 + (c.minute ?? 0)
-            draft.part = .of(minutes: draft.minutes!)
         })
     }
 
@@ -48,6 +46,11 @@ struct TaskDetail: View {
                 Toggle("detail.date", isOn: hasDate)
                 if draft.date != nil {
                     DatePicker("detail.date", selection: date, displayedComponents: .date).labelsHidden()
+                    if store.sections.count > 1 {
+                        Picker("detail.section", selection: $draft.section) {
+                            ForEach(store.sections) { Text(verbatim: $0.name).tag($0.id) }
+                        }
+                    }
                     Toggle("detail.time", isOn: hasTime)
                     if draft.minutes != nil {
                         DatePicker("detail.time", selection: time, displayedComponents: .hourAndMinute).labelsHidden()

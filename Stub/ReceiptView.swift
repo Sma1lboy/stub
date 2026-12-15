@@ -1,22 +1,5 @@
 import SwiftUI
 
-extension Part {
-    var title: LocalizedStringKey {
-        switch self {
-        case .morning: "part.morning"
-        case .afternoon: "part.afternoon"
-        case .evening: "part.evening"
-        }
-    }
-    var icon: String {
-        switch self {
-        case .morning: "sunrise"
-        case .afternoon: "sun.max"
-        case .evening: "moon"
-        }
-    }
-}
-
 extension Repeat {
     var title: LocalizedStringKey {
         switch self {
@@ -74,7 +57,7 @@ private struct Block: Identifiable {
     var icon: String
     var items: [TodoItem]
     var add: Target?            // nil: no "add a line" row
-    var tear: Part? = nil       // day sections can be torn off
+    var section: DaySection? = nil // day sections can be torn off, renamed, reordered, deleted
     var showDate = false        // left column shows the date instead of the time
     var overdue = false
 }
@@ -95,6 +78,9 @@ struct ReceiptView: View {
     var topInset: CGFloat = 0
 
     @FocusState private var addFocus: String?
+    @FocusState private var addSectionFocused: Bool
+    @State private var addingSection = false
+    @State private var newSectionName = ""
     @State private var rowDrag = ReceiptDrag()
     @State private var stampIn = false
     @State private var shownScope: Scope?
@@ -113,9 +99,9 @@ struct ReceiptView: View {
                 b.append(Block(id: "overdue", title: Text("block.overdue"), icon: "exclamationmark.circle", items: late,
                                add: nil, showDate: true, overdue: true))
             }
-            for p in Part.allCases {
-                b.append(Block(id: p.rawValue, title: Text(p.title), icon: p.icon, items: store.day(k, p),
-                               add: Target(date: k, part: p), tear: p))
+            for sec in store.sections {
+                b.append(Block(id: sec.id, title: Text(verbatim: sec.name), icon: sec.icon, items: store.day(k, sec.id),
+                               add: Target(date: k, section: sec.id), section: sec))
             }
             return b
         case .inbox:
@@ -190,20 +176,37 @@ struct ReceiptView: View {
             header
             ForEach(blocks) { block in
                 Group {
-                    if let p = block.tear, let k = dayKeyValue, store.torn(k).contains(p) {
-                        TornStub(title: Text(p.title), count: block.items.count, style: style, interactive: interactive) {
-                            withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { store.untear(p, day: k) }
+                    if let sec = block.section, let k = dayKeyValue, store.torn(k).contains(sec.id) {
+                        TornStub(title: Text(verbatim: sec.name), count: block.items.count, style: style, interactive: interactive) {
+                            withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { store.untear(sec.id, day: k) }
                         }
+                        .contextMenu { if interactive { tornSectionMenu(sec) } }
                         .transition(.opacity.combined(with: .move(edge: .top)))
                     } else {
                         SectionBlock(block: block, scope: scope, style: style, interactive: interactive,
-                                     hint: dayKeyValue != nil && total == 0 && block.tear == .morning, addFocus: $addFocus) {
-                            if let p = block.tear { tear(p) }
-                        }
+                                     hint: dayKeyValue != nil && total == 0 && block.section?.id == store.sections.first?.id,
+                                     addFocus: $addFocus,
+                                     onTear: { if let sec = block.section { tear(sec.id) } },
+                                     onAddSection: beginAddSection)
                         .transition(reduceMotion ? .opacity : .tear(style))
                         .zIndex(1)
                     }
                 }
+            }
+            if interactive && dayKeyValue != nil && addingSection {
+                HStack(spacing: 6) {
+                    Image(systemName: "bookmark").font(.system(size: 10, weight: .semibold))
+                    TextField("", text: $newSectionName, prompt: Text("section.name").foregroundStyle(style.faint))
+                        .textFieldStyle(.plain).font(.receipt(11, .bold))
+                        .focused($addSectionFocused)
+                        .onSubmit(commitAddSection)
+                        .onExitCommand(perform: cancelAddSection)
+                        .onChange(of: addSectionFocused) { _, focused in if !focused && addingSection { commitAddSection() } }
+                }
+                .foregroundStyle(style.ink)
+                .padding(.horizontal, 26).padding(.top, 14).padding(.bottom, 10)
+                .overlay(alignment: .bottom) { DashedRule(color: style.faint).padding(.horizontal, 26) }
+                .transition(.opacity)
             }
             if blocks.allSatisfy({ $0.items.isEmpty && $0.add == nil }) {
                 Text(scope == .search ? "empty.search" : "empty.view").font(.receipt(10)).italic()
@@ -221,7 +224,7 @@ struct ReceiptView: View {
         .onPreferenceChange(RowSlots.self) { rowDrag.slots = $0 }
         .overlay(alignment: .topLeading) {
             if let slot = rowDrag.destination {
-                Capsule().fill(style.dot(.afternoon)).frame(width: slot.frame.width, height: 2)
+                Capsule().fill(style.accentCool).frame(width: slot.frame.width, height: 2)
                     .offset(x: slot.frame.minX, y: slot.frame.minY - 5).allowsHitTesting(false)
             }
         }
@@ -254,21 +257,60 @@ struct ReceiptView: View {
         }
     }
 
-    /// ⌘N: today's receipt → the section for the time of day; anywhere else → the first section you can write in.
+    /// ⌘N: day receipt → the first section; anywhere else → the first section you can write in.
     private func focusFirstAddRow() {
         var id = blocks.first { $0.add != nil }?.id
-        if let k = dayKeyValue {
-            let p = k == today ? Part.current() : .morning
-            if store.torn(k).contains(p) { withAnimation(.spring) { store.untear(p, day: k) } }
-            id = p.rawValue
+        if let k = dayKeyValue, let first = store.sections.first {
+            if store.torn(k).contains(first.id) { withAnimation(.spring) { store.untear(first.id, day: k) } }
+            id = first.id
         }
         DispatchQueue.main.async { addFocus = id }
     }
 
+    private func beginAddSection() {
+        newSectionName = ""
+        withAnimation(.snappy) { addingSection = true }
+        DispatchQueue.main.async { addSectionFocused = true }
+    }
+
+    private func commitAddSection() {
+        guard addingSection else { return }
+        let name = newSectionName.trimmingCharacters(in: .whitespacesAndNewlines)
+        addingSection = false
+        newSectionName = ""
+        guard !name.isEmpty else { return }
+        withAnimation(.snappy) {
+            if let sec = store.addSection(name) {
+                DispatchQueue.main.async { addFocus = sec.id }
+            }
+        }
+    }
+
+    private func cancelAddSection() {
+        addingSection = false
+        newSectionName = ""
+    }
+
+    @ViewBuilder private func tornSectionMenu(_ sec: DaySection) -> some View {
+        let index = store.sections.firstIndex { $0.id == sec.id }
+        Button("section.up") {
+            if let index, index > 0 { withAnimation(.snappy) { store.moveSection(sec.id, to: index - 1) } }
+        }.disabled((index ?? 0) == 0)
+        Button("section.down") {
+            if let index, index + 1 < store.sections.count { withAnimation(.snappy) { store.moveSection(sec.id, to: index + 1) } }
+        }.disabled(index == nil || (index! + 1) >= store.sections.count)
+        Divider()
+        Button("section.new", action: beginAddSection)
+        Divider()
+        Button("section.delete", role: .destructive) {
+            withAnimation(.snappy) { store.deleteSection(sec.id) }
+        }.disabled(store.sections.count <= 1)
+    }
+
     private var stripes: some View {
         HStack(spacing: 0) {
-            style.dot(.afternoon).opacity(0.5)
-            style.dot(.morning).opacity(0.5)
+            style.accentCool.opacity(0.5)
+            style.accentWarm.opacity(0.5)
         }
         .frame(height: 2).padding(.horizontal, 26)
     }
@@ -381,12 +423,12 @@ struct ReceiptView: View {
         }
     }
 
-    private func tear(_ part: Part) {
+    private func tear(_ section: String) {
         guard let k = dayKeyValue else { return }
         Sound.shared.play(.tear)
         haptic(.generic)
         withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .easeIn(duration: 0.8)) {
-            store.tear(part, day: k)
+            store.tear(section, day: k)
         }
     }
 
@@ -417,43 +459,27 @@ private struct SectionBlock: View {
     var hint: Bool
     var addFocus: FocusState<String?>.Binding
     var onTear: () -> Void
+    var onAddSection: () -> Void
 
     @State private var pull: CGFloat = 0
     @State private var armed = false
     @State private var cut: CGFloat = 0
     @State private var ruleWidth: CGFloat = 300
+    @State private var editingSection = false
+    @State private var sectionDraft = ""
+    @State private var headerHover = false
+    @FocusState private var sectionFocused: Bool
 
     private var items: [TodoItem] { block.items }
     private var insertion: AnyTransition {
         reduce ? .opacity : .modifier(active: LineFeed(progress: 0), identity: LineFeed(progress: 1))
     }
-    private var complete: Bool { block.tear != nil && !items.isEmpty && items.allSatisfy(\.isDone) }
+    private var complete: Bool { block.section != nil && !items.isEmpty && items.allSatisfy(\.isDone) }
     private let threshold: CGFloat = 90
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 6) {
-                Image(systemName: block.icon).font(.system(size: 10, weight: .semibold))
-                block.title.font(.receipt(11, .bold)).tracking(2).fixedSize()
-                Wavy().stroke(style.faint, lineWidth: 0.8).frame(height: 6)
-                if block.overdue && interactive {
-                    Button {
-                        withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { store.moveAll(items.map(\.id), to: dayKey(.now)) }
-                    } label: {
-                        Text("overdue.all").font(.receipt(9, .semibold))
-                            .padding(.horizontal, 7).padding(.vertical, 2)
-                            .background(style.highlight, in: .capsule)
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    Text(verbatim: block.tear != nil ? "\(items.filter(\.isDone).count)/\(items.count)" : "\(items.count)")
-                        .font(.receipt(10)).foregroundStyle(style.faint)
-                        .contentTransition(.numericText())
-                }
-            }
-            .foregroundStyle(block.overdue ? style.stamp : style.ink)
-            .padding(.bottom, 2)
-            .accessibilityElement(children: .combine)
+            sectionHeader
 
             ForEach(items) { item in
                 TaskRow(item: item, scope: scope, style: style, interactive: interactive,
@@ -493,12 +519,104 @@ private struct SectionBlock: View {
         .offset(y: pull)
         .rotationEffect(.degrees(Double(pull) / 14), anchor: .topLeading)
         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: loose)
-        .gesture(complete && interactive ? tearDrag : nil)
+        .gesture(complete && interactive && !editingSection ? tearDrag : nil)
         .onAppear {
             // `-demoCut`: freeze the afternoon section a third of the way through a cut, for screenshots.
-            if interactive, block.id == "afternoon", CommandLine.arguments.contains("-demoCut") {
+            if interactive, block.id == DaySection.afternoonID, CommandLine.arguments.contains("-demoCut") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { cut = ruleWidth * 0.35 }
             }
+        }
+    }
+
+    private var sectionHeader: some View {
+        HStack(spacing: 6) {
+            Image(systemName: block.icon).font(.system(size: 10, weight: .semibold))
+            if editingSection {
+                TextField("", text: $sectionDraft)
+                    .textFieldStyle(.plain).font(.receipt(11, .bold))
+                    .focused($sectionFocused)
+                    .onSubmit(commitRename)
+                    .onExitCommand { editingSection = false }
+                    .onChange(of: sectionFocused) { _, focused in
+                        if !focused && editingSection { commitRename() }
+                    }
+                    .onDisappear(perform: commitRename)
+            } else {
+                block.title.font(.receipt(11, .bold)).tracking(2).lineLimit(1).layoutPriority(1)
+                    .onTapGesture(count: 2) { if interactive, block.section != nil { beginRename() } }
+                Wavy().stroke(style.faint, lineWidth: 0.8).frame(height: 6).frame(minWidth: 12)
+            }
+            if interactive && headerHover && !editingSection, let sec = block.section {
+                Menu {
+                    sectionMenu(sec)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(style.faint)
+                        .frame(width: 16, height: 14)
+                        .contentShape(.rect)
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+                .fixedSize()
+                .help(Text("section.more"))
+                .accessibilityLabel(Text("section.more"))
+            }
+            if block.overdue && interactive {
+                Button {
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { store.moveAll(items.map(\.id), to: dayKey(.now)) }
+                } label: {
+                    Text("overdue.all").font(.receipt(9, .semibold))
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(style.highlight, in: .capsule)
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text(verbatim: block.section != nil ? "\(items.filter(\.isDone).count)/\(items.count)" : "\(items.count)")
+                    .font(.receipt(10)).foregroundStyle(style.faint)
+                    .contentTransition(.numericText())
+                    .fixedSize()
+            }
+        }
+        .foregroundStyle(block.overdue ? style.stamp : style.ink)
+        .padding(.bottom, 2)
+        .contentShape(Rectangle())
+        .onHover { h in if interactive && block.section != nil { withAnimation(.easeOut(duration: 0.12)) { headerHover = h } } }
+        .contextMenu { if interactive, let sec = block.section { sectionMenu(sec) } }
+        .accessibilityElement(children: editingSection ? .contain : .combine)
+    }
+
+    @ViewBuilder private func sectionMenu(_ sec: DaySection) -> some View {
+        let index = store.sections.firstIndex { $0.id == sec.id }
+        Button("section.rename", action: beginRename)
+        Divider()
+        Button("section.up") {
+            if let index, index > 0 { withAnimation(.snappy) { store.moveSection(sec.id, to: index - 1) } }
+        }.disabled((index ?? 0) == 0)
+        Button("section.down") {
+            if let index, index + 1 < store.sections.count { withAnimation(.snappy) { store.moveSection(sec.id, to: index + 1) } }
+        }.disabled(index == nil || (index! + 1) >= store.sections.count)
+        Divider()
+        Button("section.new", action: onAddSection)
+        Divider()
+        Button("section.delete", role: .destructive) {
+            withAnimation(.snappy) { store.deleteSection(sec.id) }
+        }.disabled(store.sections.count <= 1)
+    }
+
+    private func beginRename() {
+        guard let sec = block.section else { return }
+        sectionDraft = sec.name
+        editingSection = true
+        DispatchQueue.main.async { sectionFocused = true }
+    }
+
+    private func commitRename() {
+        guard editingSection else { return }
+        editingSection = false
+        guard let sec = block.section else { return }
+        let name = sectionDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty && name != sec.name {
+            withAnimation(.snappy) { store.renameSection(sec.id, name) }
         }
     }
 
@@ -543,7 +661,7 @@ private struct SectionBlock: View {
     }
 
     private var perforation: some View {
-        let cuttable = interactive && block.tear != nil && !items.isEmpty
+        let cuttable = interactive && block.section != nil && !items.isEmpty
         return HStack(spacing: 6) {
             Image(systemName: "scissors")
                 .font(.system(size: cuttable ? 11 : 8, weight: cuttable ? .semibold : .regular))
@@ -817,7 +935,7 @@ private struct TaskRow: View {
     }
 
     private var dot: some View {
-        let c = style.dot(item.part)
+        let c = style.dot(for: item.section, in: store.sections)
         return ZStack {
             Circle().stroke(c, lineWidth: 1.2).frame(width: 8, height: 8)
             Circle().fill(c).frame(width: 8, height: 8).scaleEffect(item.isDone ? 1 : 0.01)
@@ -875,10 +993,10 @@ private struct TaskRow: View {
             Button("row.date.pick") { showDetail = true }
             Button("row.date.none") { move(nil) }
         }
-        if item.date != nil {
+        if item.date != nil, store.sections.count > 1 {
             Menu("row.move") {
-                ForEach(Part.allCases.filter { $0 != item.part }) { p in
-                    Button(p.title) { withAnimation(.snappy) { store.setPart(item.id, p) } }
+                ForEach(store.sections.filter { $0.id != item.section }) { sec in
+                    Button(sec.name) { withAnimation(.snappy) { store.setSection(item.id, sec.id) } }
                 }
             }
         }

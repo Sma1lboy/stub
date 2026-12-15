@@ -23,6 +23,17 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(WidgetSnapshot.self, from: bytes), snapshot)
     }
 
+    func testSnapshotFollowsCustomSectionOrder() {
+        let store = Store(url: nil)
+        let key = store.today
+        let project = store.addSection("Project X")!
+        store.add("morning task", to: Target(date: key, section: DaySection.morningID))
+        store.add("project task", to: Target(date: key, section: project.id))
+        XCTAssertEqual(store.widgetSnapshot().days[key]?.titles, ["morning task", "project task"])
+        store.moveSection(project.id, to: 0)
+        XCTAssertEqual(store.widgetSnapshot().days[key]?.titles, ["project task", "morning task"])
+    }
+
     func testTimelineCoversClosedAppAndNewYear() {
         let date = dayFromKey("2026-12-31")!.addingTimeInterval(3600)
         let timeline = WidgetSnapshot().timeline(from: date)

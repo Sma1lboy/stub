@@ -35,11 +35,13 @@ extension Store {
                 groups[finished, default: []].append(item)
             }
         }
+        let sectionIDs = sections.map(\.id)
+        let known = Set(sectionIDs)
         for (key, group) in groups {
-            // A manual position is meaningful only within its time-of-day section.
-            let ordered = Part.allCases.flatMap { part in
-                group.filter { $0.part == part }.sorted(by: Store.byTime)
-            }
+            // A manual position is meaningful only within its section.
+            let ordered = sectionIDs.flatMap { section in
+                group.filter { $0.section == section }.sorted(by: Store.byTime)
+            } + group.filter { !known.contains($0.section) }.sorted(by: Store.byTime)
             let lines = ordered.map {
                 Slip.Line(id: $0.id, title: $0.title, time: $0.minutes, finished: $0.doneAt.map(dayKey) == key)
             }

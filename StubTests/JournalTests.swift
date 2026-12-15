@@ -71,15 +71,15 @@ final class JournalTests: XCTestCase {
         let one = store.add("8:00 a", to: target)!
         let two = store.add("9:00 b", to: target)!
         store.reorder(two.id, in: .day(monday), target: target, before: one.id)
-        XCTAssertEqual(Store(url: url, now: { now }).day(monday, .morning).first?.id, two.id)
+        XCTAssertEqual(Store(url: url, now: { now }).day(monday, DaySection.morningID).first?.id, two.id)
         let undo = UndoManager()
         store.undoManager = undo
-        store.reorder(one.id, in: .day(monday), target: Target(date: monday, part: .evening), before: nil)
-        XCTAssertEqual(store.day(monday, .evening).first?.minutes, 480)
+        store.reorder(one.id, in: .day(monday), target: Target(date: monday, section: DaySection.eveningID), before: nil)
+        XCTAssertEqual(store.day(monday, DaySection.eveningID).first?.minutes, 480)
         undo.undo()
-        XCTAssertEqual(store.day(monday, .morning).map(\.id), [two.id, one.id])
+        XCTAssertEqual(store.day(monday, DaySection.morningID).map(\.id), [two.id, one.id])
         undo.redo()
-        XCTAssertEqual(store.day(monday, .evening).first?.id, one.id)
+        XCTAssertEqual(store.day(monday, DaySection.eveningID).first?.id, one.id)
     }
 
     func testSettleIsOneUndoStepAndSkipsRescheduled() {
@@ -144,15 +144,15 @@ extension JournalTests {
 }
 
 extension JournalTests {
-    func testSlipRespectsPartBeforeManualPosition() {
+    func testSlipRespectsSectionOrderBeforeManualPosition() {
         let now = dayFromKey(monday)!
         let store = Store(url: nil, now: { now })
-        for line in ["9:00 first", "14:00 second", "21:00 third"] {
-            store.add(line, to: Target(date: monday))
-        }
-        let tasks = store.day(monday)
-        store.reorder(tasks[2].id, in: .day(monday), target: Target(date: monday, part: .afternoon), before: tasks[1].id)
+        let first = store.add("9:00 first", to: Target(date: monday, section: DaySection.morningID))!
+        let second = store.add("14:00 second", to: Target(date: monday, section: DaySection.afternoonID))!
+        let third = store.add("21:00 third", to: Target(date: monday, section: DaySection.eveningID))!
+        store.reorder(third.id, in: .day(monday), target: Target(date: monday, section: DaySection.afternoonID), before: second.id)
         let slip = store.slips(through: monday)[monday]
         XCTAssertEqual(slip?.lines.map(\.title), ["first", "third", "second"])
+        _ = first
     }
 }

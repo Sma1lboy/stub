@@ -14,11 +14,23 @@ enum PaperStyle: String, CaseIterable, Identifiable {
     var highlight: Color { self == .thermal ? Color(red: 1, green: 0.86, blue: 0.35).opacity(0.75) : Color(red: 0.86, green: 0.42, blue: 0.30).opacity(0.45) }
     var stamp: Color { Color(red: 0.78, green: 0.16, blue: 0.14) }
 
-    func dot(_ part: Part) -> Color {
-        switch part {
-        case .morning: Color(red: 0.86, green: 0.58, blue: 0.16)
-        case .afternoon: Color(red: 0.27, green: 0.43, blue: 0.70)
-        case .evening: ink.opacity(0.75)
+    var sectionColors: [Color] {
+        [Color(red: 0.86, green: 0.58, blue: 0.16),
+         Color(red: 0.27, green: 0.43, blue: 0.70),
+         ink.opacity(0.75)]
+    }
+
+    var accentWarm: Color { sectionColors[0] }
+    var accentCool: Color { sectionColors[1] }
+
+    func dot(for sectionID: String, in sections: [DaySection]) -> Color {
+        switch sectionID {
+        case DaySection.morningID: return sectionColors[0]
+        case DaySection.afternoonID: return sectionColors[1]
+        case DaySection.eveningID: return sectionColors[2]
+        default:
+            let idx = sections.firstIndex { $0.id == sectionID } ?? 0
+            return sectionColors[idx % sectionColors.count]
         }
     }
 }
